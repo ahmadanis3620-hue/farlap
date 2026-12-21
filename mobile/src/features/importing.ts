@@ -1,11 +1,12 @@
 /** Brings activity files into the app: from a watch, another app, or a zip with many of them. */
 import { File, FileMode, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
-import { deriveActivity, type DerivedActivity } from '../core/activity';
+import type { DerivedActivity } from '../core/activity';
 import {
-  importKey, ImportError, isZip, listZip, MAX_FILE_BYTES, MAX_ZIP_TOTAL, PROBLEM, readActivityFile, readZipEntry,
+  ImportError, isZip, listZip, MAX_FILE_BYTES, MAX_ZIP_TOTAL, PROBLEM, readActivityFile, readZipEntry,
   type ByteSource, type ImportedActivity,
 } from '../core/import';
+import { deriveImported } from '../core/import/derive';
 import { sessionLoad } from '../core/load';
 import { importKeyExists, insertActivity, listActivities } from '../db/activities';
 import { useSettings } from '../db/settings';
@@ -61,23 +62,10 @@ async function openSource(uri: string): Promise<ByteSource & { close(): void }> 
   };
 }
 
-/** Totals from the file replace ours when the points show little of the activity, as with a treadmill run. */
 function derive(a: ImportedActivity, now: number): DerivedActivity {
-  const s = a.summary;
-  const d = deriveActivity(a.points, {
-    sport: a.sport, title: a.title ?? undefined, source: 'imported', privacy: 'private', now, importKey: importKey(a),
-    startedAt: a.startedAt, elapsedS: a.points.length ? undefined : s?.elapsedS ?? s?.movingS,
-  });
-  const { activity } = d;
-  if (!a.points.length || activity.distanceM < (s?.distanceM ?? 0) / 2) {
-    activity.distanceM = s?.distanceM ?? 0;
-    activity.movingS = s?.movingS ?? activity.elapsedS;
-    activity.elapsedS = Math.max(activity.elapsedS, s?.elapsedS ?? 0, activity.movingS);
-    activity.climbM = s?.climbM ?? activity.climbM;
-  }
-  activity.avgHr ??= s?.avgHr ? Math.round(s.avgHr) : null;
+  const d = deriveImported(a, now);
   const { maxHr, restHr } = useSettings.getState();
-  activity.load = sessionLoad(activity, { maxHr, restHr });
+  d.activity.load = sessionLoad(d.activity, { maxHr, restHr });
   return d;
 }
 

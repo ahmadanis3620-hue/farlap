@@ -206,6 +206,23 @@ describe('applyEdit', () => {
     expect(ride.activity.elapsedS).toBe(a.elapsedS);
   });
 
+  it('keeps totals that the points cannot explain when the sport changes', () => {
+    // A treadmill run: the phone lay still, so only the timer knows how long it was.
+    const still = Array.from({ length: 31 }, (_, i): TrackPoint => ({ ...steady(1, 0)[0]!, t: T0 + i * 60_000, still: true }));
+    const treadmill = make(still, { distanceM: 0, movingS: 1800, elapsedS: 1800 });
+    expect(applyEdit(treadmill, { points: still, laps: [] }, { sport: 'walk' }, BODY, NOW).activity).toMatchObject({ distanceM: 0, movingS: 1800, elapsedS: 1800 });
+    // An imported file whose watch counted more than its points show.
+    const watch = make(points, { source: 'imported', distanceM: 5000, movingS: 1500, climbM: 80 });
+    expect(applyEdit(watch, { points, laps: [] }, { sport: 'trail_run' }, BODY, NOW).activity).toMatchObject({ distanceM: 5000, movingS: 1500, climbM: 80 });
+  });
+
+  it('shares such totals out over the part that is left after a crop', () => {
+    const watch = make(points, { source: 'imported', distanceM: 5000, movingS: 1500 });
+    const half = applyEdit(watch, { points, laps: [] }, { crop: { fromT: T0, toT: T0 + 600_000 } }, BODY, NOW).activity;
+    expect(half.distanceM).toBeCloseTo(2500, -1);
+    expect(half.movingS).toBeCloseTo(750, 0);
+  });
+
   it('keeps an average heart rate from the file when points have none', () => {
     const bare = steady(600, 3);
     const a = make(bare, { avgHr: 144, maxHr: 170 });

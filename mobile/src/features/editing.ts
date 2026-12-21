@@ -6,7 +6,7 @@
 import { deriveActivity, type EffortRow } from '../core/activity';
 import { sessionLoad } from '../core/load';
 import { startOfPeriod, type Goal } from '../core/period';
-import { KM, MILE, splitLength, type Track } from '../core/stats';
+import { KM, MILE, splitLength, totalsOf, type Track } from '../core/stats';
 import { packTrack } from '../core/trackcodec';
 import { SPORT_INFO, type Activity, type Privacy, type Sport, type TrackPoint, type Units } from '../core/types';
 import { getActivity, getTrack } from '../db/activities';
@@ -201,6 +201,27 @@ type Body = { maxHr: number | null; restHr: number | null };
 const needsTrack = (a: Activity, e: ActivityEdit): boolean => !!e.crop || (!!e.sport && e.sport !== a.sport);
 
 /**
+ * Some totals did not come from the points: a treadmill run has only the timer,
+ * and an imported file brings its watch's numbers. Measuring the points again
+ * would wipe those, so they are kept, or shared out over the part that is left.
+ * Returns null when the points explain the saved totals.
+ */
+function ownTotals(a: Activity, all: readonly TrackPoint[], left: readonly TrackPoint[]): Pick<Activity, 'distanceM' | 'movingS' | 'climbM'> | null {
+  const whole = totalsOf(all, a.sport);
+  const differs = (saved: number, measured: number) => Math.abs(saved - measured) > Math.max(5, measured * 0.01);
+  if (!differs(a.distanceM, whole.distanceM) && !differs(a.movingS, whole.movingS)) return null;
+  const part = totalsOf(left, a.sport);
+  const time = (p: readonly TrackPoint[]) => p[p.length - 1]!.t - p[0]!.t;
+  const byTime = time(all) > 0 ? time(left) / time(all) : 1;
+  const share = (saved: number, some: number, total: number) => saved * (total > 0 ? some / total : byTime);
+  return {
+    distanceM: share(a.distanceM, part.distanceM, whole.distanceM),
+    movingS: share(a.movingS, part.movingS, whole.movingS),
+    climbM: share(a.climbM, part.climbM, whole.climbM),
+  };
+}
+
+/**
  * Works out an activity after an edit. Changing the sport matters as much as
  * cropping: each sport has its own limits for GPS jumps and standing still.
  */
@@ -227,8 +248,12 @@ export function applyEdit(a: Activity, saved: SavedTrack | null, e: ActivityEdit
     const d = deriveActivity(points, {
       sport: next.sport, source: a.source, now, startedAt, elapsedS: Math.max(0, (endedAt - startedAt) / 1000),
     });
-    const { elapsedS, movingS, distanceM, climbM, maxSpeed, preview } = d.activity;
-    Object.assign(next, { startedAt, elapsedS, movingS, distanceM, climbM, maxSpeed, preview });
+    const { elapsedS, maxSpeed, preview } = d.activity;
+    const { distanceM, movingS, climbM } = ownTotals(a, all, points) ?? d.activity;
+    Object.assign(next, {
+      startedAt, elapsedS: Math.max(elapsedS, movingS), movingS, distanceM, climbM, preview,
+      maxSpeed: maxSpeed && Math.max(maxSpeed, distanceM / movingS),
+    });
     // Some imported files give heart rate only as an average for the whole activity.
     next.avgHr = d.activity.avgHr ?? (track ? null : a.avgHr);
     next.maxHr = d.activity.maxHr ?? (track ? null : a.maxHr);

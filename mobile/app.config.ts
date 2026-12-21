@@ -1,8 +1,17 @@
 import type { ExpoConfig } from 'expo/config';
+import { withInfoPlist, type ConfigPlugin } from 'expo/config-plugins';
 
 const NAME = 'Farlap';
 /** Permanent after the first store upload. Based on a domain the owner controls. */
 const APP_ID = 'com.ahmaddataguru.farlap';
+
+const LOCATION_REASON = `${NAME} uses your location to draw your route and measure distance while you record an activity, including when the screen is off.`;
+
+/** expo-task-manager asks for background fetch. Recording only needs the location mode. */
+const withLocationModeOnly: ConfigPlugin = (c) => withInfoPlist(c, (i) => {
+  i.modResults.UIBackgroundModes = ['location'];
+  return i;
+});
 
 const config: ExpoConfig = {
   name: NAME,
@@ -36,6 +45,8 @@ const config: ExpoConfig = {
       'android.permission.READ_MEDIA_IMAGES',
       'android.permission.READ_MEDIA_VIDEO',
       'android.permission.SYSTEM_ALERT_WINDOW',
+      // expo-task-manager would restart its tasks after a reboot. A recording is offered for recovery instead.
+      'android.permission.RECEIVE_BOOT_COMPLETED',
     ],
   },
   web: { favicon: './assets/favicon.png', bundler: 'metro', output: 'single' },
@@ -43,8 +54,11 @@ const config: ExpoConfig = {
     'expo-router',
     ['expo-splash-screen', { backgroundColor: '#4A2260', image: './assets/splash-icon.png', imageWidth: 160 }],
     ['expo-location', {
-      locationWhenInUsePermission: `${NAME} uses your location to draw your route and measure distance while you record an activity, including when the screen is off.`,
-      locationAlwaysAndWhenInUsePermission: `${NAME} uses your location to draw your route and measure distance while you record an activity, including when the screen is off.`,
+      locationWhenInUsePermission: LOCATION_REASON,
+      locationAlwaysAndWhenInUsePermission: LOCATION_REASON,
+      locationAlwaysPermission: LOCATION_REASON,
+      locationFullAccuracyPermission: false,
+      motionUsagePermission: false,
       isIosBackgroundLocationEnabled: true,
       isAndroidForegroundServiceEnabled: true,
       // Off on purpose. A recording the user starts, with a notification, does not need it.
@@ -55,7 +69,7 @@ const config: ExpoConfig = {
       photosPermission: `${NAME} opens your photos so you can add pictures to an activity.`,
       cameraPermission: false, microphonePermission: false,
     }],
-    'expo-sqlite', 'expo-secure-store', 'expo-font', 'expo-web-browser', 'expo-image', 'expo-sharing',
+    'expo-sqlite', 'expo-font', 'expo-web-browser', 'expo-image', 'expo-sharing',
     '@react-native-community/datetimepicker', '@maplibre/maplibre-react-native',
   ],
   // The browser version lives in a folder of a website, for example /farlap/app.
@@ -67,4 +81,4 @@ const config: ExpoConfig = {
   },
 };
 
-export default config;
+export default withLocationModeOnly(config);

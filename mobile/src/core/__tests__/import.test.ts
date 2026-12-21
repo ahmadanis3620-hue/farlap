@@ -15,6 +15,7 @@ import {
   importKey, ImportError, listZip, MAX_FILE_BYTES, parseFit, parseGpx, parseTcx, PROBLEM, readActivityFile, readZipEntry,
   type ByteSource,
 } from '../import';
+import { deriveImported } from '../import/derive';
 import { gunzip } from '../import/unpack';
 import type { TrackPoint } from '../types';
 import { at, rng, steady, T0 } from './helpers';
@@ -652,5 +653,19 @@ describe('importing and exporting on the phone', () => {
   });
   it('says so when there is nothing to export', async () => {
     await expect(exportEverything()).rejects.toThrow('no activities');
+  });
+});
+
+describe('totals of an imported activity', () => {
+  const file = (summary: object, points = steady(2000, 3)) =>
+    deriveImported({ sport: 'run', title: null, startedAt: T0, points, summary }, T0).activity;
+
+  it('keeps the distance and time of the watch when GPS was lost for a while', () => {
+    expect(file({ distanceM: 10_000, movingS: 3333 })).toMatchObject({ distanceM: 10_000, movingS: 3333, elapsedS: 3333 });
+  });
+  it('uses the points when the file has no total, or one that cannot be true', () => {
+    expect(file({}).distanceM).toBeCloseTo(6000, -1);
+    expect(file({ distanceM: 90_000, movingS: 2000 }).distanceM).toBeCloseTo(6000, -1);
+    expect(file({ distanceM: 1200, movingS: 2000 }).distanceM).toBeCloseTo(6000, -1);
   });
 });

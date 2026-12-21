@@ -71,16 +71,45 @@ Farlap does **not** request background location, so that separate form does not 
 
 ### Data safety
 
-| Data | Collected | Why | Optional |
-| --- | --- | --- | --- |
-| Precise location | Only in activities the person shares, and in a Safety link | App functions | Yes |
-| Fitness information | Only in activities the person shares | App functions | Yes |
-| Email address | Only with an account | Account management | Yes |
-| Name, user ID, comments | Only with an account | App functions | Yes |
+Checked against [Google's definitions](https://support.google.com/googleplay/android-developer/answer/10787469)
+on 21 December 2026. "Collect" means sending data off the phone, also when it goes
+straight to another company's server. The form must match `site/privacy.html`.
 
-Nothing is shared with other companies. Nothing is used for ads. Data is encrypted
-while being sent. People can ask for deletion. **If social features are off, answer
-"No data collected".**
+**Social features off (the first release)**
+
+| Google's data type | Answer | Why |
+| --- | --- | --- |
+| Location: Precise location | Collected. Purpose: app functionality. Not optional. | To draw a map, the app asks OpenFreeMap for the pieces around the person. A zoomed-in piece covers less than 3 square km, which Google calls precise. |
+| Everything else | Not collected | It stays on the phone. |
+
+"Processed ephemerally" may only be chosen if OpenFreeMap keeps these requests in memory
+and does not log them. **You:** check its current privacy text before choosing it. Do not
+answer "No data collected".
+
+**Social features on**, add:
+
+| Google's data type | What it is in Farlap |
+| --- | --- |
+| Location: Precise location | Also routes of shared activities, and the Safety link |
+| Location: Approximate location | Only if IP addresses are ever used to work out a place. Farlap does not do that. |
+| Health and fitness: Fitness info | Distance, time and climb of shared activities |
+| Personal info: Email address | Signing in |
+| Personal info: Name | The name on the profile |
+| Personal info: User IDs | The handle and account number |
+| App activity: Other user-generated content | Titles, notes, bio, comments, Crew and Quest texts |
+| App activity: App interactions | Cheers, follows, joins, blocks and reports |
+| Device or other IDs | Sign-in records hold an IP address and the kind of device. Check whether Google counts these here. |
+
+All of these are optional, because the account is optional. Purpose: app functionality and
+account management. Nothing is used for ads. Data is encrypted while being sent. People can
+ask for deletion in the app and at `delete-account.html`.
+
+### App Store privacy answers
+
+Use the same facts. Social off: Location, Precise Location, used for App Functionality, not
+linked to the person, not used for tracking. Social on: also Email Address, Name, User ID,
+Fitness, Other User Content and Product Interaction, all linked to the person, none used for
+tracking.
 
 ## Permissions we expect
 
