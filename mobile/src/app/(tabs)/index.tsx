@@ -9,6 +9,7 @@ import { listActivities } from '../../db/activities';
 import { useQuery } from '../../db/changes';
 import { listGear, listGoals } from '../../db/library';
 import { useSettings } from '../../db/settings';
+import { useRecorder } from '../../recording/recorder';
 import { activitySummaries, goalProgressText, goalTitle, type Summary } from '../../features/editing';
 import { ActivityCard } from '../../ui/ActivityCard';
 import { BarStrip, Meter } from '../../ui/charts';
@@ -35,6 +36,7 @@ function greeting(now: number): string {
 export default function Today() {
   const now = useNow();
   const units = useSettings((s) => s.units);
+  const recording = useRecorder((s) => s.session != null);
   const { data, error } = useQuery('today', ['activity', 'goal', 'gear'], async () => {
     const [all, latest, goals, gear] = await Promise.all([activitySummaries(), listActivities({ limit: 1 }), listGoals(), listGear()]);
     return { all, latest: latest[0], goals, gear };
@@ -50,6 +52,15 @@ export default function Today() {
         <IconButton name="cog-outline" label="Settings" onPress={() => router.push('/settings')} />
       </Row>
 
+      {recording ? (
+        <Card onPress={() => router.push('/go')} label="A recording is open. Go back to it.">
+          <Row>
+            <Icon name="record-circle-outline" tone="go" />
+            <T v="strong" style={{ flex: 1 }}>A recording is open</T>
+            <Icon name="chevron-right" tone="faint" />
+          </Row>
+        </Card>
+      ) : null}
       {error ? <Notice kind="bad">Your activities could not be read. Close the app and open it again. Nothing has been deleted.</Notice>
         : !data ? <Loading />
           : !data.latest ? <FirstTime />

@@ -6,6 +6,8 @@ node_modules/
 # Expo
 .expo/
 dist/
+dist-web/
+/public/maplibre-worker.js
 web-build/
 expo-env.d.ts
 

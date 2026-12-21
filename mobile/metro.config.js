@@ -1,3 +1,5 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const { getDefaultConfig } = require('expo/metro-config');
 
 /** @type {import('expo/metro-config').MetroConfig} */
@@ -10,5 +12,9 @@ config.server.enhanceMiddleware = (middleware) => (req, res, next) => {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   middleware(req, res, next);
 };
+
+// The browser map runs its worker from a separate file, which must match the installed version.
+fs.mkdirSync(path.join(__dirname, 'public'), { recursive: true });
+fs.copyFileSync(path.join(__dirname, 'node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs'), path.join(__dirname, 'public/maplibre-worker.js'));
 
 module.exports = config;

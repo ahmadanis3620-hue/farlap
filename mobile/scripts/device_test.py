@@ -149,6 +149,7 @@ def main() -> None:
     time.sleep(8)
     shot("06-after-kill")
     seen = texts()
+    assert "interrupted" in seen or "Distance: " in seen, f"Reopening must show the recording, not: {seen[:600]}"
     if "interrupted" in seen:
         tap("Continue recording")
     walk.go(25)

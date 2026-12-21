@@ -1,10 +1,13 @@
 /** Browser version of the map, used for previews. Same props as the phone version. */
-import { Map as GLMap, type GeoJSONSource, type MapMouseEvent, type MapOptions } from 'maplibre-gl';
+import { Map as GLMap, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type MapOptions } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { blankStyle, DOT_PAINT, dotsToGeoJSON, LINE_PAINT, linesToGeoJSON, toBox, type MapViewProps } from './map-types';
 import { useTheme } from './theme';
+
+// metro.config.js copies this file from the installed library.
+setWorkerUrl(new URL(`${process.env.EXPO_BASE_URL ?? ''}/maplibre-worker.js`, window.location.href).href);
 
 export function MapView({ lines = [], dots = [], fit, fitKey = '', follow, interactive = true, onPress, style, label }: MapViewProps) {
   const { c, mapStyle } = useTheme();

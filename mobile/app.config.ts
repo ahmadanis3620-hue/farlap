@@ -58,7 +58,8 @@ const config: ExpoConfig = {
     'expo-sqlite', 'expo-secure-store', 'expo-font', 'expo-web-browser', 'expo-image', 'expo-sharing',
     '@react-native-community/datetimepicker', '@maplibre/maplibre-react-native',
   ],
-  experiments: { typedRoutes: true },
+  // The browser version lives in a folder of a website, for example /farlap/app.
+  experiments: { typedRoutes: true, baseUrl: process.env.WEB_BASE_URL ?? '' },
   extra: {
     supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? '',
     supabaseKey: process.env.EXPO_PUBLIC_SUPABASE_KEY ?? '',

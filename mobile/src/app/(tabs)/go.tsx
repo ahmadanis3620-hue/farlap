@@ -95,6 +95,7 @@ function Ready({ routeId }: { routeId?: string }) {
           options={SPORTS.map((s) => ({ value: s, label: SPORT_INFO[s].label, icon: SPORT_ICON[s] }))} />
         <Button title={`Start ${SPORT_INFO[settings.lastSport].label.toLowerCase()}`} kind="go" icon="play" busy={busy}
           onPress={() => (settings.locationExplained ? void begin() : setAsking(true))} style={{ minHeight: 64 }} />
+        {Platform.OS === 'web' ? <Notice kind="warn">In a browser, recording only works while this page is open and the screen is on. Browsers can also delete saved activities, so use this version to try Farlap, not to keep your history.</Notice> : null}
         <Card>
           <ListRow icon="pause-circle-outline" title="Auto-pause" detail={settings.autoPause ? 'On. The timer stops when you stop.' : 'Off'} onPress={() => void saveSettings({ autoPause: !settings.autoPause })} />
           <ListRow icon="account-voice" title="Spoken updates" detail={settings.voice ? `On, every ${settings.units === 'metric' ? 'kilometre' : 'mile'}` : 'Off'} onPress={() => void saveSettings({ voice: !settings.voice })} />

@@ -29,7 +29,8 @@ export function T({ v = 'body', tone = 'ink', center, style, ...rest }: TextProp
 
 export function Icon({ name, size = 22, tone = 'ink' }: { name: IconName; size?: number; tone?: Tone }) {
   const { c } = useTheme();
-  return <MaterialCommunityIcons name={name} size={size} color={c[tone]} />;
+  // Icons are font characters. Without this, screen readers and browsers include them in button names.
+  return <MaterialCommunityIcons aria-hidden name={name} size={size} color={c[tone]} />;
 }
 
 /** Scrolling page with safe margins. `footer` stays fixed at the bottom. */
@@ -93,7 +94,7 @@ export function Button({ title, onPress, kind = 'primary', icon, disabled, busy,
   const off = disabled || busy;
   return (
     <Pressable
-      accessibilityRole="button" accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={onPress}
+      accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={onPress}
       style={({ pressed }) => [{
         minHeight: 50, paddingHorizontal: space.l, borderRadius: radius.m, backgroundColor: look.bg,
         flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s, opacity: off ? 0.5 : pressed ? 0.8 : 1,

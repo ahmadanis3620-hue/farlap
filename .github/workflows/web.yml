@@ -1,0 +1,37 @@
+# Builds the browser version and records an activity in it, in Chrome's engine and
+# in Safari's on a Mac. Started by hand: Mac minutes count ten times on private repos.
+name: Browser version
+on: workflow_dispatch
+permissions: { contents: read }
+concurrency: { group: web, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/build_web.mjs /farlap/app dist-web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: farlap-web, path: mobile/dist-web, retention-days: 14 }
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{ engine: chromium, os: ubuntu-latest }, { engine: webkit, os: macos-26 }]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: farlap-web, path: dist-web }
+      - run: npm install --no-save --no-audit --no-fund --prefix mobile/scripts playwright@1.66.1
+      - run: npx --prefix mobile/scripts playwright install ${{ matrix.engine == 'chromium' && '--with-deps' || '' }} ${{ matrix.engine }}
+      - run: node mobile/scripts/web_test.mjs dist-web /farlap/app ${{ matrix.engine }} shots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "web-test-${{ matrix.engine }}", path: shots, retention-days: 14 }

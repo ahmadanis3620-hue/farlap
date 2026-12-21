@@ -31,7 +31,8 @@ export function deriveActivity(
     climbM: t.climbM,
     avgHr: avgHr(t),
     maxHr: t.maxHr,
-    maxSpeed: t.maxSpeed || null,
+    // The smoothed top speed starts from zero, so on a very short activity it can end up below the average.
+    maxSpeed: t.maxSpeed ? Math.max(t.maxSpeed, t.distanceM / t.movingS) : null,
     rpe: null,
     load: null,
     gearId: o.gearId ?? null,

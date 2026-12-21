@@ -37,6 +37,11 @@ describe('totals', () => {
     expect(t.movingS).toBe(1000);
     expect(t.maxSpeed).toBeCloseTo(3, 1);
   });
+  it('never shows a top speed below the average, even after a few seconds', () => {
+    const a = deriveActivity(steady(10, 3), { sport: 'run', source: 'recorded', now: T0 }).activity;
+    expect(a.maxSpeed!).toBeGreaterThanOrEqual(a.distanceM / a.movingS);
+    expect(deriveActivity([], { sport: 'run', source: 'recorded', now: T0 }).activity.maxSpeed).toBeNull();
+  });
   it('ignores the gap between two legs', () => {
     const pts = [...steady(100, 3), ...steady(100, 3, { fromM: 5000, fromS: 1000, leg: 1 })];
     const t = totalsOf(pts, 'run');
