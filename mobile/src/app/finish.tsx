@@ -2,22 +2,53 @@ import { router, Stack, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import { defaultTitle, formatDistance, formatDuration } from '../core/format';
+import type { Activity, Privacy } from '../core/types';
+import { updateActivity } from '../db/activities';
 import { useSettings } from '../db/settings';
+import { setNotesPrivate } from '../db/sync';
 import { matchActivity } from '../features/stretches';
 import * as recorder from '../recording/recorder';
 import { useRecorder } from '../recording/recorder';
 import { activeSeconds } from '../recording/session';
 import { Button, Card, Empty, Field, Notice, Row, Screen, Stat } from '../ui/kit';
+import { SharePicker } from './activity/edit/[id]';
 import { EffortPicker, GearPicker } from './activity/new';
+
+/**
+ * The recorder takes the privacy from the settings. For this one save it finds
+ * "private" there, so nothing can be uploaded before the choices below are kept.
+ */
+async function savePrivately<T>(save: () => Promise<T>): Promise<T> {
+  const { defaultPrivacy } = useSettings.getState();
+  useSettings.setState({ defaultPrivacy: 'private' });
+  try {
+    return await save();
+  } finally {
+    useSettings.setState({ defaultPrivacy });
+  }
+}
+
+/** Opens the activity up as the last step. If this fails, too few people see it, never too many. */
+async function share(a: Activity, privacy: Privacy, notesPrivate: boolean): Promise<void> {
+  if (privacy === 'private') return;
+  try {
+    if (notesPrivate) await setNotesPrivate(a.id, true);
+    await updateActivity(a.id, { privacy });
+  } catch {
+    Alert.alert('Saved, but only for you', 'To share it, open the activity, choose Edit, and pick who can see it.');
+  }
+}
 
 export default function Finish() {
   const session = useRecorder((s) => s.session);
   const count = useRecorder((s) => s.points.length);
-  const { units } = useSettings();
+  const { units, defaultPrivacy } = useSettings();
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [rpe, setRpe] = useState<number | null>(null);
   const [gearId, setGearId] = useState<string | null>(null);
+  const [privacy, setPrivacy] = useState<Privacy>(defaultPrivacy);
+  const [notesPrivate, setNotesOn] = useState(false);
   const [busy, setBusy] = useState(false);
 
   if (!session) {
@@ -27,8 +58,9 @@ export default function Finish() {
   const save = async () => {
     setBusy(true);
     try {
-      const a = await recorder.finish({ title, notes, rpe, gearId });
+      const a = await savePrivately(() => recorder.finish({ title, notes, rpe, gearId }));
       if (!a) return;
+      await share(a, privacy, notesPrivate);
       // The activity is safe already. Matching is a bonus and must not block the person.
       void matchActivity(a.id).catch(() => undefined);
       router.dismissAll();
@@ -59,6 +91,7 @@ export default function Finish() {
         <EffortPicker value={rpe} onChange={setRpe} />
         <GearPicker value={gearId} onChange={setGearId} />
         <Field label="Notes" value={notes} onChangeText={setNotes} multiline maxLength={4000} />
+        <SharePicker privacy={privacy} onPrivacy={setPrivacy} notesPrivate={notesPrivate} onNotesPrivate={setNotesOn} />
         <Button title="Delete recording" kind="quiet" icon="delete-outline" onPress={discard} />
       </Screen>
     </>

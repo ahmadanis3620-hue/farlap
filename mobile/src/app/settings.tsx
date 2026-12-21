@@ -1,5 +1,6 @@
 import { router, Stack, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { useSession } from '../backend/auth';
 import { formatClimb } from '../core/format';
 import type { Privacy, Units } from '../core/types';
 import { useQuery } from '../db/changes';
@@ -15,6 +16,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function SettingsScreen() {
   const s = useSettings();
+  const session = useSession();
   const zones = useQuery('zones', ['zone'], listZones).data;
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -68,7 +70,10 @@ export default function SettingsScreen() {
 
       <Section title="More">
         <Card>
-          <ListRow icon="account-circle-outline" title="Account" detail="Optional. For following people, crews and quests." onPress={() => router.push('/account' as Href)} />
+          {session.status === 'off' ? null : (
+            <ListRow icon="account-circle-outline" title={session.userId ? 'Your profile' : 'Account'} detail={session.email ?? 'Optional. For following people, Crews and Quests.'}
+              onPress={() => router.push((session.status === 'signed_out' ? '/sign-in' : '/account') as Href)} />
+          )}
           <ListRow icon="information-outline" title="About" detail="Version, privacy, terms and credits" onPress={() => router.push('/about' as Href)} />
         </Card>
       </Section>

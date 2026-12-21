@@ -28,7 +28,7 @@ export default function PrivatePlaces() {
   if (zones.error) return <Screen>{title}<Notice kind="bad">We could not load your private places. Go back and try again. ({zones.error.message})</Notice></Screen>;
   if (!zones.data) return <Screen>{title}<Loading /></Screen>;
 
-  const remove = (z: SavedZone) => Alert.alert(`Delete “${z.name}”?`, 'Activities you share after this can show routes near this place.', [
+  const remove = (z: SavedZone) => Alert.alert(`Delete “${z.name}”?`, 'Activities you share, also the ones you shared before, can then show routes near this place.', [
     { text: 'Keep it', style: 'cancel' },
     { text: 'Delete', style: 'destructive', onPress: () => { deleteZone(z.id).catch((e: Error) => setProblem(`The place was not deleted. Try again. (${e.message})`)); } },
   ]);
@@ -38,8 +38,9 @@ export default function PrivatePlaces() {
     <Screen footer={<Button title="Add a place" icon="plus" onPress={() => setAdding(true)} />}>
       {title}
       {problem ? <Notice kind="bad">{problem}</Notice> : null}
-      <T>Nothing you record inside a private place is ever uploaded. That part of the route is removed on this phone before you share.</T>
+      <T>When you share an activity, the part inside a private place is removed on this phone first, so it is never uploaded.</T>
       <T tone="soft">The hidden circle is shifted a little on purpose. If your home were exactly in the middle, people could work out the address.</T>
+      <Notice kind="warn">A Safety link is different. While it is on, it shows your exact position to everyone who has the link, also inside your private places.</Notice>
       {zones.data.length ? (
         <Section title="Your places">
           <Card>
@@ -52,7 +53,7 @@ export default function PrivatePlaces() {
       ) : (
         <Card><Empty icon="shield-home-outline" title="No private places yet" body="Add your home, work, or any place that you do not want to show on shared activities." /></Card>
       )}
-      <Notice>Places are saved only on this phone. They change what you share from now on, not what you have already shared.</Notice>
+      <Notice>Places are saved only on this phone. When you add or delete one, activities that you shared before are updated too, the next time your phone is online.</Notice>
     </Screen>
   );
 }
