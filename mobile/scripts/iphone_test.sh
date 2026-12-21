@@ -8,6 +8,8 @@ APP_PATH="$1"; OUT="$(mkdir -p "$2" && cd "$2" && pwd)"; ID=com.ahmaddataguru.fa
 export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
 curl -fsSL "https://get.maestro.mobile.dev" | bash >/dev/null
 export PATH="$PATH:$HOME/.maestro/bin"
+# Maestro keeps screenshots in its own folder. Collect them even when a step fails.
+trap 'cp -R "$HOME/.maestro/tests" "$OUT/maestro" 2>/dev/null || true' EXIT
 
 UDID=$(xcrun simctl list devices available -j | python3 -c "
 import json, sys
@@ -24,14 +26,14 @@ appId: $ID
 ---
 - launchApp
 - extendedWaitUntil: { visible: "Get started", timeout: 60000 }
-- takeScreenshot: $OUT/01-welcome
+- takeScreenshot: 01-welcome
 - tapOn: "Get started"
 - waitForAnimationToEnd
-- takeScreenshot: $OUT/02-today
-- tapOn: "Go.*"
+- takeScreenshot: 02-today
+- tapOn: "Go(, tab.*)?"
 - tapOn: "Start run"
 - assertVisible: ".*collects location data.*"
-- takeScreenshot: $OUT/03-location-notice
+- takeScreenshot: 03-location-notice
 - tapOn: "Continue"
 - extendedWaitUntil: { visible: "Pause", timeout: 30000 }
 YAML
@@ -40,14 +42,14 @@ appId: $ID
 ---
 - launchApp: { stopApp: false }
 - extendedWaitUntil: { visible: "Pause", timeout: 30000 }
-- takeScreenshot: $OUT/05-after-background
+- takeScreenshot: 05-after-background
 - copyTextFrom: { text: "Distance: .*" }
 - evalScript: "\${console.log('RESULT ' + maestro.copiedText)}"
 - tapOn: "Pause"
 - tapOn: "Finish"
 - tapOn: "Save"
 - waitForAnimationToEnd
-- takeScreenshot: $OUT/06-activity
+- takeScreenshot: 06-activity
 YAML
 
 maestro --device "$UDID" test "$OUT/start.yaml"

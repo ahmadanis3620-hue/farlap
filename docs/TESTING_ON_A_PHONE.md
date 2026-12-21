@@ -1,5 +1,19 @@
 # Trying Farlap on a phone
 
+There are two ways. The browser version takes a minute and shows every screen. The
+installed app is the one to test recording with, because browsers stop when the screen
+turns off.
+
+## Any phone, in the browser
+
+1. Open `https://ahmaddataguru.com/farlap/app/` in Safari or Chrome. Not in a private
+   window: those cannot store the activities.
+2. On an iPhone, tap **Share**, then **Add to Home Screen**. It then opens like an app.
+3. Keep the page open and the screen on while recording.
+
+Use it to look around, not to keep your history. Safari can delete a site's stored data
+after about a week without a visit.
+
 ## Android
 
 1. On the phone, sign in to GitHub in the browser. The repo is private, so the page

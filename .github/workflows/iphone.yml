@@ -34,6 +34,10 @@ jobs:
       - name: Record a simulated run
         if: inputs.simulator
         run: bash scripts/iphone_test.sh build/sim/Build/Products/Release-iphonesimulator/Farlap.app shots
+      - name: Open the browser version in Safari
+        if: always() && inputs.simulator
+        continue-on-error: true
+        run: bash scripts/iphone_safari_test.sh https://ahmaddataguru.com/farlap/app/ shots
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && inputs.simulator
         with: { name: iphone-test, path: mobile/shots, retention-days: 14 }
