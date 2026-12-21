@@ -19,7 +19,7 @@ import { askForNotifications } from '../../recording/permissions';
 import * as recorder from '../../recording/recorder';
 import { useRecorder } from '../../recording/recorder';
 import { activeSeconds } from '../../recording/session';
-import type { StartProblem } from '../../recording/source';
+import { hasLocationPermission, type StartProblem } from '../../recording/source';
 import { Button, Card, Choice, Icon, ListRow, Notice, Row, Screen, Stat, T } from '../../ui/kit';
 import { LocationNotice } from '../../ui/LocationNotice';
 import { MapView } from '../../ui/MapView';
@@ -58,8 +58,8 @@ function Ready({ routeId }: { routeId?: string }) {
   useEffect(() => {
     let live = true;
     // Only uses permission that was already given. Opening this tab never asks.
-    void Location.getForegroundPermissionsAsync().then(async (p) => {
-      if (!p.granted) return;
+    void hasLocationPermission().then(async (ok) => {
+      if (!ok) return;
       const l = await Location.getLastKnownPositionAsync();
       if (live && l) setHere({ lat: l.coords.latitude, lon: l.coords.longitude });
     }).catch(() => undefined);

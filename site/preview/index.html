@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Farlap: a free activity tracker</title>
+<style>
+.try { display: inline-block; margin-top: 1.5rem; background: var(--go); color: var(--bg); text-decoration: none; font-weight: 600; font-size: 1.1rem; padding: .8rem 1.4rem; border-radius: 16px; }
+.hero .note { font-size: 1rem; margin-top: .9rem; }
+.shots { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(13rem, 1fr); gap: 1.25rem; overflow-x: auto; margin: 2.5rem -1.25rem 0; padding: 0 1.25rem .75rem; scroll-snap-type: x proximity; }
+.shots figure { margin: 0; scroll-snap-align: center; }
+.shots img { display: block; width: 100%; height: auto; border-radius: 26px; border: 1px solid var(--line); }
+.shots figcaption { color: var(--soft); font-size: .95rem; margin-top: .6rem; }
+</style>
+<meta name="description" content="Record runs, rides, walks, and hikes. No subscription, no ads, no account needed.">
+<link rel="icon" href="./favicon.png">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header class="wrap top">
+  <a class="mark" href="./index.html">Farlap</a>
+  <nav aria-label="Main"><a href="./app/">Try it</a><a href="./privacy.html">Privacy</a></nav>
+</header>
+<main class="wrap">
+  <div class="hero">
+    <h1>Every run, ride and ramble. Free.</h1>
+    <p>Farlap records your activities on your phone and shows you what they add up to. There is no subscription, there are no ads, and you do not need an account.</p>
+    <a class="try" href="./app/">Try it in your browser</a>
+    <p class="note">This is an early version. It is not in the app stores yet. In a browser it records only while the page is open, so treat it as a test drive.</p>
+  </div>
+
+  <div class="shots" role="group" aria-label="Screenshots" tabindex="0">
+    <figure><img src="./shots/activity.webp" width="585" height="1266" alt="A finished 10 km run on a map with time, pace, climb and heart rate."><figcaption>After a run (sample data)</figcaption></figure>
+    <figure><img src="./shots/today.webp" width="585" height="1266" alt="The Today screen with this week's totals and the latest activity." loading="lazy"><figcaption>Your week (sample data)</figcaption></figure>
+    <figure><img src="./shots/my-map.webp" width="585" height="1266" alt="A map with every route drawn on it, darker where you went more often." loading="lazy"><figcaption>Your own map (sample data)</figcaption></figure>
+    <figure><img src="./shots/recording.webp" width="585" height="1266" alt="Recording a run: a map with the route so far, the time, distance and pace."><figcaption>Recording</figcaption></figure>
+  </div>
+
+  <section class="jobs" aria-label="What it does">
+    <div>
+      <h2>Record</h2>
+      <div>
+        <p>12 sports, from running and walking to gravel rides, rowing, and open-water swimming. The phone app keeps recording with the screen off, pauses when you stop, and can read out your time for each kilometre or mile.</p>
+        <p>Every point is saved as it arrives. If your phone shuts the app down, your activity is still there. You can also add activities by hand or bring them in from GPX, TCX, and FIT files.</p>
+      </div>
+    </div>
+    <div>
+      <h2>Understand</h2>
+      <div>
+        <p>Splits, pace, elevation, a training calendar, goals, and your best times from 400 metres to the marathon. Load scores how hard an activity was. Form shows how your training is building up. Both use published sports science.</p>
+      </div>
+    </div>
+    <div>
+      <h2>Explore</h2>
+      <div>
+        <p>Plan a route on the map and get a warning when you leave it. Mark a Stretch of road and compare your own times on it. See a heatmap of everywhere you have been, drawn on your phone from your own activities only.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="plain">
+    <h2>What it does not do yet</h2>
+    <ul>
+      <li>Friends, groups, challenges, and live location sharing. These are being built and are switched off for now.</li>
+      <li>Connect to heart-rate straps or watches. It can read heart rate from files you import.</li>
+      <li>Public leaderboards.</li>
+      <li>Turn-by-turn directions, or maps without a connection.</li>
+    </ul>
+  </section>
+
+  <section class="plain">
+    <h2>Who pays for it</h2>
+    <p style="max-width:42rem">Nobody has to. Almost everything runs on your own phone, which keeps the costs small. The maps come from <a href="https://openfreemap.org/">OpenFreeMap</a>, a free service that runs on donations, with data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
+  </section>
+</main>
+<footer class="wrap foot">
+  <p>Farlap is made by <a href="https://ahmaddataguru.com/">Ahmad Anis</a>. It is an independent project and is not connected to any other fitness app.</p>
+  <nav aria-label="More"><a href="./privacy.html">Privacy</a><a href="https://ahmaddataguru.com/#contact">Contact</a></nav>
+</footer>
+</body>
+</html>

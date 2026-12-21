@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { isSocialAvailable } from '../backend/client';
 import { BRAND } from '../config/brand';
 import { Card, ListRow, Notice, Screen, Section, T } from '../ui/kit';
 import { space } from '../ui/theme';
@@ -43,7 +44,7 @@ export default function About() {
       <Section title="Your rights">
         <Card>
           <ListRow icon="shield-check-outline" title="Privacy policy" onPress={() => open(`${BRAND.siteUrl}/privacy.html`)} />
-          <ListRow icon="file-document-outline" title="Terms of use" onPress={() => open(`${BRAND.siteUrl}/terms.html`)} />
+          {isSocialAvailable() ? <ListRow icon="file-document-outline" title="Terms of use" onPress={() => open(`${BRAND.siteUrl}/terms.html`)} /> : null}
         </Card>
       </Section>
 
