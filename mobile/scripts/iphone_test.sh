@@ -37,20 +37,26 @@ appId: $ID
 - tapOn: "Continue"
 - extendedWaitUntil: { visible: "Pause", timeout: 30000 }
 YAML
-cat > "$OUT/end.yaml" <<YAML
+cat > "$OUT/back.yaml" <<YAML
 appId: $ID
 ---
 - launchApp: { stopApp: false }
 - extendedWaitUntil: { visible: "Pause", timeout: 30000 }
 - takeScreenshot: 05-after-background
-- copyTextFrom: { text: "Distance: .*" }
-- evalScript: "\${console.log('RESULT ' + maestro.copiedText)}"
+YAML
+cat > "$OUT/end.yaml" <<YAML
+appId: $ID
+---
 - tapOn: "Pause"
 - tapOn: "Finish"
 - tapOn: "Save"
+- extendedWaitUntil: { visible: "Along the way", timeout: 20000 }
 - waitForAnimationToEnd
 - takeScreenshot: 06-activity
 YAML
+# What a screen reader would say, for example "Distance: 0.40 km".
+read_screen() { maestro --device "$UDID" hierarchy > "$OUT/$1.json"; }
+distance_on() { grep -oE 'Distance: [0-9.]+' "$OUT/$1.json" | head -1 | grep -oE '[0-9]+\.[0-9]+' || echo 0; }
 
 maestro --device "$UDID" test "$OUT/start.yaml"
 # 3 metres a second, straight north, for about 3 minutes.
@@ -59,8 +65,18 @@ sleep 40
 xcrun simctl io "$UDID" screenshot "$OUT/04-recording.png"
 xcrun simctl launch "$UDID" com.apple.mobilesafari >/dev/null  # Farlap is now in the background
 sleep 80
-maestro --device "$UDID" test "$OUT/end.yaml" | tee "$OUT/result.txt"
-KM=$(grep -oE 'Distance: [0-9.]+' "$OUT/result.txt" | head -1 | grep -oE '[0-9.]+$' || echo 0)
-echo "Recorded $KM km"
-python3 -c "import sys; km = float('$KM'); sys.exit(0 if 0.28 <= km <= 0.62 else f'Expected about 0.36 km or a little more, got {km}')"
+maestro --device "$UDID" test "$OUT/back.yaml"
+read_screen back
+LIVE=$(distance_on back)
+maestro --device "$UDID" test "$OUT/end.yaml"
+read_screen saved
+SAVED=$(distance_on saved)
+echo "Live $LIVE km, saved $SAVED km"
+grep -oE '(Time|Pace|Climb|With stops|Fastest): [^"]*' "$OUT/saved.json" | sort -u
+python3 - "$LIVE" "$SAVED" <<PY
+import sys
+live, saved = map(float, sys.argv[1:])
+if not 0.28 <= live <= 0.62: sys.exit(f"Expected about 0.36 km or a little more, got {live}")
+if not live - 0.01 <= saved <= live + 0.12: sys.exit(f"Saved {saved} km does not match the {live} km on screen")
+PY
 echo PASS

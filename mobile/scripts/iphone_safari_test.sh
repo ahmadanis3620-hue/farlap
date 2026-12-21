@@ -10,6 +10,8 @@ xcrun simctl io booted screenshot "$OUT/safari-1-open.png"
 cat > "$OUT/safari.yaml" <<YAML
 appId: com.apple.mobilesafari
 ---
+# A new simulator shows a Safari tip on top of the page.
+- tapOn: { text: "Close|Dismiss", optional: true }
 - extendedWaitUntil: { visible: "Get started", timeout: 30000 }
 - tapOn: "Get started"
 - extendedWaitUntil: { visible: "Your first one starts here", timeout: 20000 }
