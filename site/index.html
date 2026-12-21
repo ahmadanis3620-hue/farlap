@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Farlap: a free activity tracker</title>
+<meta name="description" content="Record runs, rides, walks, and hikes. No subscription, no ads, no account needed.">
+<link rel="icon" href="./favicon.png">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header class="wrap top">
+  <a class="mark" href="./index.html">Farlap</a>
+  <nav aria-label="Main"><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a><a href="./delete-account.html">Delete account</a></nav>
+</header>
+<main class="wrap">
+  <div class="hero">
+    <h1>Every run, ride and ramble. Free.</h1>
+    <p>Farlap records your activities on your phone and shows you what they add up to. There is no subscription, there are no ads, and you do not need an account.</p>
+    <!-- When the app is in the stores, replace this sentence with the store links. -->
+    <p style="margin-top:1rem">It is not in the app stores yet. The links will appear here.</p>
+  </div>
+
+  <figure class="route">
+    <svg viewBox="0 0 640 230" role="img" aria-label="A route on a map. The line stops before a shaded circle at the start and at the end.">
+      <circle cx="70" cy="176" r="46" fill="var(--brand-soft)"/>
+      <circle cx="578" cy="66" r="46" fill="var(--brand-soft)"/>
+      <path pathLength="100" d="M60 190 C 110 150 118 84 190 92 S 288 194 352 172 S 432 56 502 74 S 570 100 592 52" fill="none" stroke="var(--brand)" stroke-width="7" stroke-linecap="round" stroke-dasharray="80 100" stroke-dashoffset="-9.5"/>
+    </svg>
+    <figcaption>This is what other people see when you share. The parts near your start and end, and near any place you mark as private, are removed on your phone. They are never uploaded.</figcaption>
+  </figure>
+
+  <section class="jobs" aria-label="What it does">
+    <div>
+      <h2>Record</h2>
+      <div>
+        <p>12 sports, from running and walking to gravel rides, rowing, and open-water swimming. It keeps recording with the screen off, pauses when you stop, and can read out your time for each kilometre or mile.</p>
+        <p>Every point is saved as it arrives. If your phone shuts the app down, your activity is still there. You can also add activities by hand or bring them in from GPX, TCX, and FIT files.</p>
+      </div>
+    </div>
+    <div>
+      <h2>Understand</h2>
+      <div>
+        <p>Splits, pace, elevation, a training calendar, goals, and your best times from 400 metres to the marathon. Load scores how hard an activity was. Form shows how your training is building up. Both use published sports science.</p>
+      </div>
+    </div>
+    <div>
+      <h2>Explore</h2>
+      <div>
+        <p>Plan a route on the map and get a warning when you leave it. Mark a Stretch of road and compare your own times on it. See a heatmap of everywhere you have been, drawn on your phone from your own activities only.</p>
+      </div>
+    </div>
+    <div>
+      <h2>Together, if you like</h2>
+      <div>
+        <p>With an account you can follow people, send a Cheer, join a Crew, and take on a Quest with friends. A Safety link lets someone you trust watch where you are until you finish. New activities are private unless you choose otherwise.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="plain">
+    <h2>What it does not do yet</h2>
+    <ul>
+      <li>Connect to heart-rate straps or watches. It can read heart rate from files you import.</li>
+      <li>Public leaderboards.</li>
+      <li>Turn-by-turn directions, or maps without a connection.</li>
+    </ul>
+  </section>
+
+  <section class="plain">
+    <h2>Who pays for it</h2>
+    <p style="max-width:42rem">Nobody has to. Almost everything runs on your own phone, which keeps the costs small. The maps come from <a href="https://openfreemap.org/">OpenFreeMap</a>, a free service that runs on donations, with data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
+  </section>
+</main>
+<footer class="wrap foot">
+  <p>Farlap is made by <span class="fill" data-publisher>[publisher name]</span>. Contact: <span class="fill" data-email="">[contact email]</span></p>
+  <nav aria-label="More"><a href="./privacy.html">Privacy policy</a><a href="./terms.html">Terms and community rules</a><a href="./terms.html#child-safety">Child safety</a><a href="./delete-account.html">Delete your account</a></nav>
+</footer>
+<script src="./config.js"></script>
+<script src="./page.js"></script>
+</body>
+</html>

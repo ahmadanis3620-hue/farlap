@@ -1,0 +1,51 @@
+import { create } from 'zustand';
+import { supabase } from './client';
+import { BackendError, toBackendError } from './errors';
+import { stop } from './safety';
+
+/** Sign-in by email code. There are no passwords to forget or leak. */
+
+export interface SessionState {
+  /** 'off' means this build has no backend. */
+  status: 'off' | 'loading' | 'signed_out' | 'signed_in';
+  userId: string | null;
+  email: string | null;
+}
+const useStore = create<SessionState>(() => ({ status: supabase ? 'loading' : 'off', userId: null, email: null }));
+
+// Fires once with the saved session, then on every change.
+supabase?.auth.onAuthStateChange((_event, session) => {
+  const user = session?.user;
+  useStore.setState(user ? { status: 'signed_in', userId: user.id, email: user.email ?? null } : { status: 'signed_out', userId: null, email: null });
+});
+
+export const useSession = (): SessionState => useStore();
+
+const cleanEmail = (email: string): string => email.trim().toLowerCase();
+
+/** Sends a code by email. A new address gets an account once the code is entered. */
+export async function sendCode(email: string): Promise<void> {
+  if (!supabase) throw new BackendError('off');
+  const to = cleanEmail(email);
+  if (!/^\S+@\S+\.\S+$/.test(to)) throw new BackendError('bad_email');
+  const { error } = await supabase.auth.signInWithOtp({ email: to, options: { shouldCreateUser: true } });
+  if (error) throw toBackendError(error);
+}
+
+/** Signs in. Afterwards, getMe() returns null for someone who still needs a profile. */
+export async function verifyCode(email: string, code: string): Promise<void> {
+  if (!supabase) throw new BackendError('off');
+  const token = code.replace(/\s/g, '');
+  if (!/^\d{6,10}$/.test(token)) throw new BackendError('wrong_code');
+  const { error } = await supabase.auth.verifyOtp({ email: cleanEmail(email), token, type: 'email' });
+  if (error) throw toBackendError(error);
+}
+
+/** Signs out on this phone, even when offline. Shared activities stay on the server. */
+export async function signOut(): Promise<void> {
+  if (!supabase) return;
+  // Ending a safety link needs the session, so do it first.
+  await stop().catch(() => false);
+  // With 'local' the phone forgets the session before it tells the server.
+  await supabase.auth.signOut({ scope: 'local' });
+}

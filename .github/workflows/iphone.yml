@@ -1,0 +1,50 @@
+# Builds the iPhone app without signing it, so it can be installed for free with
+# your own Apple Account. See docs/TESTING_ON_A_PHONE.md.
+# Runs only when started by hand: Mac minutes count ten times on private repos.
+name: iPhone
+on:
+  workflow_dispatch:
+    inputs:
+      simulator:
+        description: Try the app on a simulator first
+        type: boolean
+        default: true
+permissions: { contents: write }
+concurrency: { group: iphone, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults: { run: { working-directory: mobile } }
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: xcodebuild -version
+      - run: npm ci --no-audit --no-fund
+      - run: npx expo prebuild --platform ios --no-install
+      - run: cd ios && pod install
+      - name: Build for the simulator
+        if: inputs.simulator
+        run: |
+          xcodebuild -workspace ios/Farlap.xcworkspace -scheme Farlap -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 \
+            -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Record a simulated run
+        if: inputs.simulator
+        run: bash scripts/iphone_test.sh build/sim/Build/Products/Release-iphonesimulator/Farlap.app shots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && inputs.simulator
+        with: { name: iphone-test, path: mobile/shots, retention-days: 14 }
+      - name: Build for iPhone
+        run: |
+          xcodebuild -workspace ios/Farlap.xcworkspace -scheme Farlap -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/phone CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet
+          mkdir -p Payload && cp -R build/phone/Build/Products/Release-iphoneos/Farlap.app Payload/
+          zip -qry farlap-iphone.ipa Payload && ls -la farlap-iphone.ipa
+      - name: Publish
+        run: |
+          gh release view test-build >/dev/null 2>&1 || gh release create test-build --prerelease --title "Test build" --notes "Test builds. See docs/TESTING_ON_A_PHONE.md." --target "$GITHUB_SHA"
+          gh release upload test-build farlap-iphone.ipa --clobber

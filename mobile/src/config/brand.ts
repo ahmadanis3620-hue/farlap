@@ -1,0 +1,9 @@
+/**
+ * Everything that names the app lives here and in app.config.ts.
+ * The package ID cannot change after the first store upload.
+ */
+export const BRAND = {
+  name: 'Farlap',
+  tagline: 'Every run, ride and ramble. Free.',
+  siteUrl: 'https://ahmaddataguru.com/farlap',
+} as const;

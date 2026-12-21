@@ -1,0 +1,64 @@
+#!/bin/bash
+# Uses the app on an iPhone simulator: starts a recording, moves the simulated GPS,
+# puts another app in front for a while, comes back, and saves.
+#   bash iphone_test.sh <Farlap.app> <folder for screenshots>
+set -euo pipefail
+APP_PATH="$1"; OUT="$(mkdir -p "$2" && cd "$2" && pwd)"; ID=com.ahmaddataguru.farlap
+
+export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
+curl -fsSL "https://get.maestro.mobile.dev" | bash >/dev/null
+export PATH="$PATH:$HOME/.maestro/bin"
+
+UDID=$(xcrun simctl list devices available -j | python3 -c "
+import json, sys
+found = [d['udid'] for r, l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('iPhone')]
+print(found[-1])")
+xcrun simctl boot "$UDID" || true
+xcrun simctl bootstatus "$UDID" -b >/dev/null
+xcrun simctl install "$UDID" "$APP_PATH"
+xcrun simctl location "$UDID" set 51.5000,-0.1200
+xcrun simctl privacy "$UDID" grant location "$ID"
+
+cat > "$OUT/start.yaml" <<YAML
+appId: $ID
+---
+- launchApp
+- extendedWaitUntil: { visible: "Get started", timeout: 60000 }
+- takeScreenshot: $OUT/01-welcome
+- tapOn: "Get started"
+- waitForAnimationToEnd
+- takeScreenshot: $OUT/02-today
+- tapOn: "Go.*"
+- tapOn: "Start run"
+- assertVisible: ".*collects location data.*"
+- takeScreenshot: $OUT/03-location-notice
+- tapOn: "Continue"
+- extendedWaitUntil: { visible: "Pause", timeout: 30000 }
+YAML
+cat > "$OUT/end.yaml" <<YAML
+appId: $ID
+---
+- launchApp: { stopApp: false }
+- extendedWaitUntil: { visible: "Pause", timeout: 30000 }
+- takeScreenshot: $OUT/05-after-background
+- copyTextFrom: { text: "Distance: .*" }
+- evalScript: "\${console.log('RESULT ' + maestro.copiedText)}"
+- tapOn: "Pause"
+- tapOn: "Finish"
+- tapOn: "Save"
+- waitForAnimationToEnd
+- takeScreenshot: $OUT/06-activity
+YAML
+
+maestro --device "$UDID" test "$OUT/start.yaml"
+# 3 metres a second, straight north, for about 3 minutes.
+xcrun simctl location "$UDID" start --speed=3 --interval=1 51.5000,-0.1200 51.5060,-0.1200
+sleep 40
+xcrun simctl io "$UDID" screenshot "$OUT/04-recording.png"
+xcrun simctl launch "$UDID" com.apple.mobilesafari >/dev/null  # Farlap is now in the background
+sleep 80
+maestro --device "$UDID" test "$OUT/end.yaml" | tee "$OUT/result.txt"
+KM=$(grep -oE 'Distance: [0-9.]+' "$OUT/result.txt" | head -1 | grep -oE '[0-9.]+$' || echo 0)
+echo "Recorded $KM km"
+python3 -c "import sys; km = float('$KM'); sys.exit(0 if 0.28 <= km <= 0.62 else f'Expected about 0.36 km or a little more, got {km}')"
+echo PASS

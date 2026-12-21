@@ -1,0 +1,81 @@
+# Getting Farlap into the stores
+
+Work through this in order. Steps marked **You** need your identity, money, or
+signature. Everything else can be done from the code.
+
+## 1. Before the first upload
+
+- [ ] **You:** Search the name "Farlap" on Google Play, the App Store, and the
+      [USPTO trademark search](https://tmsearch.uspto.gov). If it is taken, change it
+      in `mobile/app.config.ts` and `mobile/src/config/brand.ts`.
+- [ ] **You:** Ask a lawyer to check [CLEAN_ROOM.md](CLEAN_ROOM.md) (patents) and the
+      pages in `site/` (privacy and terms).
+- [ ] **You:** Record one real outdoor activity of 30 minutes or more with the screen
+      off, and compare the distance with a known route. The owner has an iPhone, so ask
+      one of the 12 Android testers to do the same on Android before release.
+- [ ] The app ID `com.ahmaddataguru.farlap` is **permanent** after the first upload.
+
+## 2. Turn on the social features (optional)
+
+The app works without this. The People tab says that social features are not
+available until it is done. Follow [supabase/README.md](../supabase/README.md), then
+set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` for the build and in
+`site/config.js`.
+
+Launching without social features is a sensible first step. Google asks for less
+(no moderation, no account deletion page), and nobody has to watch for abuse.
+
+## 3. Google Play
+
+- [ ] **You:** Open a [Play Console](https://play.google.com/console/signup) account
+      ($25 once) and pass the identity check. New personal accounts must also prove
+      they have a real Android phone, using the Play Console app. It takes about a
+      minute, needs Android 10 or later, and a borrowed phone is fine.
+- [ ] **You:** Create a free [Expo](https://expo.dev/signup) account, then run this in
+      `mobile/`:
+
+      npx eas-cli@latest login
+      npx eas-cli@latest init
+      npx eas-cli@latest build --platform android --profile production
+
+      The first build creates the signing key. Expo stores it. Download a backup with
+      `npx eas-cli@latest credentials`.
+- [ ] Check our own build with REA (see below).
+- [ ] **You:** Create the app in Play Console and upload the `.aab` to **Internal
+      testing** by hand. Google requires the first upload to be manual.
+- [ ] Fill in the listing and forms from [STORE_LISTING.md](STORE_LISTING.md).
+- [ ] **You:** Start a **closed test** with at least 12 people who stay opted in for
+      14 days in a row. Personal accounts opened after 13 November 2023 cannot skip
+      this. Ask them to really use the app, because Google looks at activity.
+- [ ] **You:** Apply for production access, then release.
+
+## 4. Apple App Store
+
+- [ ] **You:** Join the [Apple Developer Program](https://developer.apple.com/programs/)
+      ($99 a year).
+- [ ] `npx eas-cli@latest build --platform ios --profile production` builds in the
+      cloud. No Mac is needed.
+- [ ] `npx eas-cli@latest submit --platform ios` sends it to TestFlight.
+- [ ] Test on a real iPhone. The iPhone version has **not** been run yet.
+- [ ] Fill in the App Store listing and submit for review.
+
+## Checking our own build with REA
+
+REA is used on Farlap's own file only. It needs Java and
+[JADX](https://github.com/skylot/jadx).
+
+    npx rea-agents setup
+    npx rea-agents@latest --help
+
+Confirm these four things:
+
+1. The permission list matches the one in [STORE_LISTING.md](STORE_LISTING.md).
+2. Only the main screen is open to other apps (exported).
+3. The signing certificate is yours.
+4. No secret keys are inside. The Supabase *publishable* key is expected. A
+   *service role* key must never appear.
+
+## After launch
+
+- Keep the target Android version current. Google raises the minimum every August.
+- Answer abuse reports quickly. [supabase/README.md](../supabase/README.md) shows how.

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<!-- If your Supabase project uses its own domain, add it to connect-src. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://unpkg.com/maplibre-gl@5.24.0/; style-src 'self' https://unpkg.com/maplibre-gl@5.24.0/; connect-src https://*.supabase.co https://tiles.openfreemap.org; img-src 'self' data: blob: https://tiles.openfreemap.org; worker-src blob:; child-src blob:; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Farlap Safety link</title>
+<link rel="icon" href="./favicon.png">
+<link rel="stylesheet" href="./style.css">
+<script src="./config.js" defer></script>
+<script src="./live.js" defer></script>
+</head>
+<body>
+<main class="live" data-state="loading">
+  <div id="map" role="region" aria-label="Map with the latest position"></div>
+  <div class="panel">
+    <h1 id="title" aria-live="polite">Looking for this link</h1>
+    <p id="detail">One moment.</p>
+    <p id="late" class="late" hidden></p>
+    <div id="actions" class="row" hidden>
+      <button id="centre" type="button" hidden>Go to latest position</button>
+      <button id="copy" type="button">Copy position</button>
+      <a id="open" class="button" target="_blank" rel="noopener noreferrer">Open in OpenStreetMap</a>
+    </div>
+    <p class="small" id="note"></p>
+    <noscript><p>This page needs JavaScript to read the link and draw the map.</p></noscript>
+  </div>
+</main>
+</body>
+</html>
