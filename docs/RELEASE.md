@@ -5,9 +5,11 @@ signature. Everything else can be done from the code.
 
 ## 1. Before the first upload
 
-- [ ] **You:** Search the name "Farlap" on Google Play, the App Store, and the
-      [USPTO trademark search](https://tmsearch.uspto.gov). If it is taken, change it
-      in `mobile/app.config.ts` and `mobile/src/config/brand.ts`.
+- [x] Name: the owner confirmed "Farlap" on 21 December 2026. No app with that name
+      turned up on Google Play or in the App Store that day.
+- [ ] **You:** Look up "Farlap" in the [USPTO trademark search](https://tmsearch.uspto.gov)
+      before the first upload. The name is in `mobile/app.config.ts` and
+      `mobile/src/config/brand.ts`.
 - [ ] **You:** Ask a lawyer to check [CLEAN_ROOM.md](CLEAN_ROOM.md) (patents) and the
       pages in `site/` (privacy and terms).
 - [ ] **You:** Record one real outdoor activity of 30 minutes or more with the screen

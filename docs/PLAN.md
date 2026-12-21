@@ -51,7 +51,7 @@ These need a person's identity, money, or signature:
 3. Create the Supabase project and an Expo account.
 4. Recruit at least 12 testers who stay opted in for 14 days in a row. Google
    requires this for personal accounts created after 13 November 2023.
-5. Confirm the name is free to use, and have the patent notes checked.
+5. Look up the name in the trademark register, and have the patent notes checked.
 
 ## Main risks
 
