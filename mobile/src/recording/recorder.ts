@@ -9,7 +9,7 @@ import { newId } from '../core/id';
 import { sessionLoad } from '../core/load';
 import { splitLength } from '../core/stats';
 import type { Activity, Privacy, Sport, TrackPoint } from '../core/types';
-import { advance, spokenStep, type Workout } from '../core/workout';
+import { advance, spokenStep, type Paces, type Workout } from '../core/workout';
 import { insertActivity } from '../db/activities';
 import { clearLive, clearLiveIn, loadLive, saveLive } from '../db/live';
 import { loadSettings, useSettings } from '../db/settings';
@@ -248,7 +248,7 @@ function onAppState(state: AppStateStatus): void {
 AppState.addEventListener('change', onAppState);
 useRecorder.subscribe((s, prev) => { if ((s.session == null) !== (prev.session == null)) watch(); });
 
-export async function start(sport: Sport, workout?: Workout | null): Promise<StartProblem> {
+export async function start(sport: Sport, workout?: Workout | null, paces?: Paces | null): Promise<StartProblem> {
   const problem = await requestLocation();
   if (problem) return problem;
   await restore();
@@ -257,7 +257,7 @@ export async function start(sport: Sport, workout?: Workout | null): Promise<Sta
     lastSplit = { n: 0, movingS: 0 };
     unsaved = [];
     useRecorder.setState({ points: [], lastFix: null, lastFixAt: null, recovered: false, problem: null, location: null });
-    const session = machine.startSession(newId(), sport, Date.now(), useSettings.getState().autoPause, workout);
+    const session = machine.startSession(newId(), sport, Date.now(), useSettings.getState().autoPause, workout, paces);
     await commit(session, []);
     if (session.workout && useSettings.getState().stepVoice) Speech.speak(spokenStep(session.workout, useSettings.getState().units), { language: 'en' });
     try {

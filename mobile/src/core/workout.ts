@@ -34,9 +34,33 @@ export const byTime = (effort: Effort, seconds: number, part?: Step['part']): St
 export const byDistance = (effort: Effort, metres: number, part?: Step['part']): Step => ({ effort, metres, ...(part ? { part } : {}) });
 export const repeat = (n: number, ...steps: Step[]): Step[] => Array.from({ length: n }, () => steps).flat();
 
+/** Seconds per kilometre to aim for, by effort. Walking has none. */
+export type Paces = Partial<Record<Effort, number>>;
+
+/**
+ * Paces from a recent 5 km time, with common coaching ratios: easy runs well
+ * slower than 5 km pace, steady runs a little slower, fast repeats a little faster.
+ * Null when the time is not believable for a run.
+ */
+export function pacesFrom5k(seconds: number): Paces | null {
+  const perKm = seconds / 5;
+  if (!(perKm >= 150 && perKm <= 600)) return null;
+  return { easy: perKm * 1.3, steady: perKm * 1.08, hard: perKm * 0.97 };
+}
+
+/** "5 minutes 30 seconds per kilometre" or per mile. */
+export function sayPace(secPerKm: number, units: Units): string {
+  const s = Math.round(units === 'metric' ? secPerKm : secPerKm * 1.609344);
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m} ${m === 1 ? 'minute' : 'minutes'}${r ? ` ${r} ${r === 1 ? 'second' : 'seconds'}` : ''} per ${units === 'metric' ? 'kilometre' : 'mile'}`;
+}
+
 /** Where a recording is in its workout. Saved with the recording, so it survives a restart. */
 export interface WorkoutState {
   workout: Workout;
+  /** Paces to aim for, when a recent 5 km time was known at the start. */
+  paces?: Paces;
   /** The step now. Equal to the number of steps once all are done. */
   index: number;
   /** Moving time and distance when this step began. */
@@ -44,7 +68,7 @@ export interface WorkoutState {
   fromM: number;
 }
 
-export const startWorkout = (workout: Workout): WorkoutState => ({ workout, index: 0, fromS: 0, fromM: 0 });
+export const startWorkout = (workout: Workout, paces?: Paces | null): WorkoutState => ({ workout, index: 0, fromS: 0, fromM: 0, ...(paces ? { paces } : {}) });
 
 export const isDone = (w: WorkoutState): boolean => w.index >= w.workout.steps.length;
 
@@ -126,7 +150,8 @@ export function spokenStep(w: WorkoutState, units: Units): string {
   const step = steps[w.index]!;
   const workSteps = steps.map((s, i) => ({ s, i })).filter(({ s }) => s.effort !== 'walk' && !s.part);
   const last = workSteps.length > 1 && workSteps.at(-1)!.i === w.index ? 'Last one. ' : '';
-  return `${last}${stepText(step, units)}`;
+  const pace = w.paces?.[step.effort];
+  return `${last}${stepText(step, units)}${pace ? ` Aim for ${sayPace(pace, units)}.` : ''}`;
 }
 
 /** Total planned time, counting distance steps at the given speeds (m/s) for each effort. */

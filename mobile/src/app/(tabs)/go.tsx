@@ -12,7 +12,9 @@ import { boundsOf, decodePolyline } from '../../core/geo';
 import { KM, MILE } from '../../core/stats';
 import { findWorkout } from '../../core/plans';
 import { SPORT_INFO, SPORTS, type LatLon, type Sport, type TrackPoint, type Units } from '../../core/types';
-import { EFFORT_INFO, isDone, leftInStep, sayDistance, stepText, workoutSummary, type WorkoutState } from '../../core/workout';
+import { predictRaces } from '../../core/predict';
+import { EFFORT_INFO, isDone, leftInStep, pacesFrom5k, sayDistance, stepText, workoutSummary, type Paces, type WorkoutState } from '../../core/workout';
+import { recentBest } from '../../db/activities';
 import { isSocialAvailable } from '../../backend/client';
 import { useQuery } from '../../db/changes';
 import { getRoute } from '../../db/library';
@@ -91,7 +93,7 @@ function Ready({ routeId, workoutId }: { routeId?: string; workoutId?: string })
     try {
       await saveSettings({ locationExplained: true });
       await askForNotifications();
-      explain(await recorder.start(settings.lastSport, workout));
+      explain(await recorder.start(settings.lastSport, workout, workout ? await pacesNow(settings.lastSport) : null));
       if (workout) router.setParams({ workout: undefined });
     } catch (e) {
       Alert.alert('Recording could not start', `Nothing was lost. Try again in a moment. (${e instanceof Error ? e.message : String(e)})`);
@@ -137,6 +139,17 @@ function Ready({ routeId, workoutId }: { routeId?: string; workoutId?: string })
       ) : null}
     </>
   );
+}
+
+/** Paces to aim for in a run workout, from the predicted 5 km of the last four months. */
+async function pacesNow(sport: Sport): Promise<Paces | null> {
+  if (sport !== 'run' && sport !== 'trail_run') return null;
+  try {
+    const five = predictRaces(await recentBest(Date.now() - 120 * 24 * 3600_000)).find((p) => p.key === '5k');
+    return five ? pacesFrom5k(five.seconds) : null;
+  } catch {
+    return null;
+  }
 }
 
 const VOICE_TEXT: Record<VoiceEvery, (u: Units) => string> = {
@@ -286,6 +299,8 @@ function Live({ routeId, session }: { routeId?: string; session: Session }) {
   );
 }
 
+const paceText = (secPerKm: number, units: Units) => `${formatDuration(units === 'metric' ? secPerKm : secPerKm * 1.609344)} /${units === 'metric' ? 'km' : 'mi'}`;
+
 /** The step of the guided workout now, what is left of it, and what comes next. */
 function WorkoutNow({ w, movingS, distanceM }: { w: WorkoutState; movingS: number; distanceM: number }) {
   const { c } = useTheme();
@@ -309,7 +324,7 @@ function WorkoutNow({ w, movingS, distanceM }: { w: WorkoutState; movingS: numbe
     <View accessible accessibilityLabel={`Step ${w.index + 1} of ${steps.length}. ${what}. ${leftText} left.`} style={{ gap: space.xs, padding: space.m, borderRadius: radius.m, backgroundColor: c.sunken }}>
       <Row style={{ justifyContent: 'space-between' }}>
         <T v="small" tone="soft">{`Step ${w.index + 1} of ${steps.length}`}</T>
-        <T v="small" tone="soft">{EFFORT_INFO[step.effort].hint}</T>
+        <T v="small" tone="soft">{w.paces?.[step.effort] ? `Aim for ${paceText(w.paces[step.effort]!, units)}` : EFFORT_INFO[step.effort].hint}</T>
       </Row>
       <Row style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
         <T v="heading">{what}</T>

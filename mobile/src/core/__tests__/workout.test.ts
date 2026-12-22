@@ -3,8 +3,8 @@ import {
   daysUntil, findWorkout, LIBRARY, nextWorkout, PER_WEEK, PLAN_INFO, PLAN_KINDS, planWorkouts, schedule, type Plan,
 } from '../plans';
 import {
-  advance, byDistance, byTime, isDone, leftInStep, plannedSeconds, repeat, sayDistance, sayTime, spokenStep, startWorkout,
-  stepText, workoutSummary, type Workout,
+  advance, byDistance, byTime, isDone, leftInStep, pacesFrom5k, plannedSeconds, repeat, sayDistance, sayPace, sayTime, spokenStep,
+  startWorkout, stepText, workoutSummary, type Workout,
 } from '../workout';
 
 const intervals: Workout = {
@@ -66,6 +66,19 @@ describe('what is said', () => {
     expect(spokenStep(w, 'metric')).toBe('Last one. Run fast for 400 metres.');
     w = { ...w, index: intervals.steps.length };
     expect(spokenStep(w, 'metric')).toMatch(/^Workout done/);
+  });
+  it('adds a pace to aim for when a recent 5 km time is known', () => {
+    // 25 minutes for 5 km is 5:00 per km.
+    const paces = pacesFrom5k(1500)!;
+    expect(paces).toEqual({ easy: 390, steady: 324, hard: 291 });
+    expect(pacesFrom5k(60)).toBeNull();
+    expect(pacesFrom5k(5000)).toBeNull();
+    expect(sayPace(330, 'metric')).toBe('5 minutes 30 seconds per kilometre');
+    expect(sayPace(300, 'imperial')).toBe('8 minutes 3 seconds per mile');
+    const w = { ...startWorkout(intervals, paces), index: 1 };
+    expect(spokenStep(w, 'metric')).toBe('Run fast for 400 metres. Aim for 4 minutes 51 seconds per kilometre.');
+    // Walking has no pace.
+    expect(spokenStep(startWorkout(intervals, paces), 'metric')).toBe('Warm up: walk for 5 minutes.');
   });
   it('sums up a workout in one line', () => {
     expect(workoutSummary(intervals.steps, 'metric')).toBe('Fast 400 m, walk 1:30 min, 2 times');
