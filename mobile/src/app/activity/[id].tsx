@@ -173,6 +173,8 @@ function part(label: string, text: string): { label: string; value: string; unit
 /** Water is flat, so any climb there is only altitude noise from the GPS. */
 const onWater = (sport: Sport): boolean => sport === 'swim' || sport === 'row';
 
+const chunk = <X,>(list: X[], size: number): X[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
+
 function Numbers({ activity: a, units }: { activity: Activity; units: Units }) {
   const moved = a.distanceM >= 1;
   const all: ({ label: string; value: string; unit?: string } | null)[] = [
@@ -189,9 +191,12 @@ function Numbers({ activity: a, units }: { activity: Activity; units: Units }) {
   return (
     <Card>
       {moved ? <Stat big {...part('Distance', formatDistance(a.distanceM, units))} /> : null}
-      <Row wrap style={{ rowGap: space.m }}>
-        {all.map((f) => (f ? <View key={f.label} style={{ width: '30%', minWidth: 92 }}><Stat {...f} /></View> : null))}
-      </Row>
+      {/* Rows of three, built here. Wrapping with percentage widths left the second row blank on iPhone. */}
+      {chunk(all.filter((f) => f != null), 3).map((row) => (
+        <Row key={row[0]!.label}>
+          {[0, 1, 2].map((i) => <View key={i} style={{ flex: 1 }}>{row[i] ? <Stat {...row[i]} /> : null}</View>)}
+        </Row>
+      ))}
     </Card>
   );
 }
