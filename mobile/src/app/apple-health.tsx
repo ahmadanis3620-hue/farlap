@@ -4,7 +4,7 @@ import { askHealth, healthAvailable, healthProblem, importFromHealth } from '../
 import type { ImportProgress, ImportResult } from '../features/importing';
 import { saveSettings, useSettings } from '../db/settings';
 import { Button, Card, ListRow, Notice, Screen, Section, SwitchRow, T } from '../ui/kit';
-import { Result, Working, type ImportWords } from './import';
+import { Result, Working, type ImportWords } from '../ui/ImportViews';
 
 const WORKOUTS: ImportWords = { one: 'workout', many: 'workouts', again: 'Tap Bring in workouts again to go on.' };
 

@@ -10,7 +10,9 @@ import { MAX_ACCURACY_M } from '../../core/filter';
 import { formatClimb, formatDuration, speedParts } from '../../core/format';
 import { boundsOf, decodePolyline } from '../../core/geo';
 import { KM, MILE } from '../../core/stats';
+import { findWorkout } from '../../core/plans';
 import { SPORT_INFO, SPORTS, type LatLon, type Sport, type TrackPoint } from '../../core/types';
+import { EFFORT_INFO, isDone, leftInStep, sayDistance, stepText, workoutSummary, type WorkoutState } from '../../core/workout';
 import { isSocialAvailable } from '../../backend/client';
 import { useQuery } from '../../db/changes';
 import { getRoute } from '../../db/library';
@@ -32,12 +34,12 @@ const OFF_ROUTE_M = 45;
 const BACK_ON_ROUTE_M = 25;
 
 export default function Go() {
-  const { route: routeId } = useLocalSearchParams<{ route?: string }>();
+  const { route: routeId, workout: workoutId } = useLocalSearchParams<{ route?: string; workout?: string }>();
   // Read from the copy that stands still while the app is in the background. See recording/shown.ts.
   const session = useShown((s) => s.session);
   const recovered = useShown((s) => s.recovered);
   if (session && recovered) return <Recovered session={session} />;
-  return session ? <Live routeId={routeId} session={session} /> : <Ready routeId={routeId} />;
+  return session ? <Live routeId={routeId} session={session} /> : <Ready routeId={routeId} workoutId={workoutId} />;
 }
 
 const openSettings = () => void Linking.openSettings();
@@ -56,8 +58,9 @@ function explain(problem: StartProblem): void {
   }
 }
 
-function Ready({ routeId }: { routeId?: string }) {
+function Ready({ routeId, workoutId }: { routeId?: string; workoutId?: string }) {
   const settings = useSettings();
+  const workout = workoutId ? findWorkout(workoutId) : null;
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [here, setHere] = useState<LatLon | null>(null);
@@ -81,7 +84,8 @@ function Ready({ routeId }: { routeId?: string }) {
     try {
       await saveSettings({ locationExplained: true });
       await askForNotifications();
-      explain(await recorder.start(settings.lastSport));
+      explain(await recorder.start(settings.lastSport, workout));
+      if (workout) router.setParams({ workout: undefined });
     } catch (e) {
       Alert.alert('Recording could not start', `Nothing was lost. Try again in a moment. (${e instanceof Error ? e.message : String(e)})`);
     } finally {
@@ -100,6 +104,13 @@ function Ready({ routeId }: { routeId?: string }) {
           <ListRow icon="map-marker-path" title={`Following ${route.name}`} detail="You will hear a warning if you leave it."
             right={<Button title="Remove" kind="quiet" onPress={() => router.setParams({ route: undefined })} />} />
         ) : null}
+        {workout ? (
+          <ListRow icon="timer-outline" title={workout.title} detail={`${workoutSummary(workout.steps, settings.units)}. Each step is said out loud.`}
+            right={<Button title="Remove" kind="quiet" onPress={() => router.setParams({ workout: undefined })} />} />
+        ) : (
+          <ListRow icon="timer-outline" title="Guided workout" detail={settings.plan ? 'Your plan, intervals and more' : 'Run and walk, intervals, training plans'}
+            onPress={() => router.push('/workouts' as Href)} />
+        )}
         <Choice<Sport> label="Sport" value={settings.lastSport} onChange={(v) => void saveSettings({ lastSport: v })}
           options={SPORTS.map((s) => ({ value: s, label: SPORT_INFO[s].label, icon: SPORT_ICON[s] }))} />
         <Button title={`Start ${SPORT_INFO[settings.lastSport].label.toLowerCase()}`} kind="go" icon="play" busy={busy}
@@ -206,6 +217,7 @@ function Live({ routeId, session }: { routeId?: string; session: Session }) {
         <T v="hero" center accessibilityLabel={`Time ${formatDuration(activeSeconds(session, now))}`} style={{ fontVariant: ['tabular-nums'], fontSize: 52, lineHeight: 60 }}>
           {formatDuration(Math.floor(activeSeconds(session, now)))}
         </T>
+        {session.workout ? <WorkoutNow w={session.workout} movingS={t.movingS} distanceM={t.distanceM} /> : null}
         <Row wrap>
           <Stat big label="Distance" value={(t.distanceM / per).toFixed(2)} unit={units === 'metric' ? 'km' : 'mi'} />
           <Stat big label={SPORT_INFO[session.sport].speedStyle === 'speed' ? 'Speed' : 'Pace'} value={speed.value} unit={speed.unit} />
@@ -231,6 +243,43 @@ function Live({ routeId, session }: { routeId?: string; session: Session }) {
           <Button title="Safety link" kind="quiet" icon="shield-account-outline" style={{ minHeight: 40 }} onPress={() => router.push('/safety' as Href)} />
         ) : null}
       </View>
+    </View>
+  );
+}
+
+/** The step of the guided workout now, what is left of it, and what comes next. */
+function WorkoutNow({ w, movingS, distanceM }: { w: WorkoutState; movingS: number; distanceM: number }) {
+  const { c } = useTheme();
+  const { units } = useSettings();
+  const steps = w.workout.steps;
+  if (isDone(w)) {
+    return (
+      <Row gap={space.s} style={{ justifyContent: 'center' }}>
+        <Icon name="check-circle" size={20} tone="go" />
+        <T v="heading">Workout done. Keep going or finish.</T>
+      </Row>
+    );
+  }
+  const step = steps[w.index]!;
+  const left = leftInStep(w, movingS, distanceM);
+  const leftText = left.seconds != null ? formatDuration(Math.ceil(left.seconds)) : sayDistance(left.metres ?? 0, units).replace(/kilometres?/, 'km').replace(/metres?/, 'm').replace(/miles?/, 'mi').replace(/yards?/, 'yd');
+  const next = steps[w.index + 1];
+  const what = step.part === 'warmup' ? `Warm-up, ${EFFORT_INFO[step.effort].label.toLowerCase()}` : step.part === 'cooldown' ? `Cool-down, ${EFFORT_INFO[step.effort].label.toLowerCase()}` : EFFORT_INFO[step.effort].label;
+  const share = step.seconds != null ? 1 - (left.seconds ?? 0) / step.seconds : 1 - (left.metres ?? 0) / (step.metres ?? 1);
+  return (
+    <View accessible accessibilityLabel={`Step ${w.index + 1} of ${steps.length}. ${what}. ${leftText} left.`} style={{ gap: space.xs, padding: space.m, borderRadius: radius.m, backgroundColor: c.sunken }}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <T v="small" tone="soft">{`Step ${w.index + 1} of ${steps.length}`}</T>
+        <T v="small" tone="soft">{EFFORT_INFO[step.effort].hint}</T>
+      </Row>
+      <Row style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <T v="heading">{what}</T>
+        <T v="heading" style={{ fontVariant: ['tabular-nums'] }}>{`${leftText} left`}</T>
+      </Row>
+      <View style={{ height: 6, borderRadius: radius.full, backgroundColor: c.line, overflow: 'hidden' }}>
+        <View style={{ width: `${Math.min(100, Math.max(0, share * 100))}%`, height: '100%', backgroundColor: step.effort === 'walk' ? c.brand : c.go }} />
+      </View>
+      {next ? <T v="small" tone="soft">{`Then: ${stepText(next, units).replace(/\.$/, '')}`}</T> : <T v="small" tone="soft">Last step</T>}
     </View>
   );
 }

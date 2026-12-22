@@ -9,6 +9,7 @@ import { newId } from '../core/id';
 import { sessionLoad } from '../core/load';
 import { splitLength } from '../core/stats';
 import type { Activity, Privacy, Sport, TrackPoint } from '../core/types';
+import { advance, spokenStep, type Workout } from '../core/workout';
 import { insertActivity } from '../db/activities';
 import { clearLive, clearLiveIn, loadLive, saveLive } from '../db/live';
 import { loadSettings, useSettings } from '../db/settings';
@@ -134,14 +135,25 @@ export function receive(fixes: machine.RawFix[], arrived = Date.now()): Promise<
     const last = fixes[fixes.length - 1];
     const offset = r.session.clock?.offset ?? 0;
     useRecorder.setState({ lastFix: last ? { ...last, t: last.t + offset } : null, lastFixAt: arrived });
-    await commit(r.session, r.points);
-    announce(r.session, before, beforeMoving);
+    const next = followWorkout(r.session);
+    await commit(next, r.points);
+    announce(next, before, beforeMoving);
   });
 }
 
 defineRecordingTask((fixes) => receive(fixes, Date.now()));
 
 let lastSplit = { n: 0, movingS: 0 };
+
+/** Moves the guided workout on, and says each step that begins. */
+function followWorkout(s: machine.Session): machine.Session {
+  if (!s.workout) return s;
+  const { state, began } = advance(s.workout, s.totals.movingS, s.totals.distanceM);
+  if (!began.length) return s;
+  const { stepVoice, units } = useSettings.getState();
+  if (stepVoice) Speech.speak(spokenStep(state, units), { language: 'en' });
+  return { ...s, workout: state };
+}
 
 function announce(s: machine.Session, beforeM: number, beforeMovingS: number): void {
   const { voice, units } = useSettings.getState();
@@ -224,7 +236,7 @@ function onAppState(state: AppStateStatus): void {
 AppState.addEventListener('change', onAppState);
 useRecorder.subscribe((s, prev) => { if ((s.session == null) !== (prev.session == null)) watch(); });
 
-export async function start(sport: Sport): Promise<StartProblem> {
+export async function start(sport: Sport, workout?: Workout | null): Promise<StartProblem> {
   const problem = await requestLocation();
   if (problem) return problem;
   await restore();
@@ -233,7 +245,9 @@ export async function start(sport: Sport): Promise<StartProblem> {
     lastSplit = { n: 0, movingS: 0 };
     unsaved = [];
     useRecorder.setState({ points: [], lastFix: null, lastFixAt: null, recovered: false, problem: null, location: null });
-    await commit(machine.startSession(newId(), sport, Date.now(), useSettings.getState().autoPause), []);
+    const session = machine.startSession(newId(), sport, Date.now(), useSettings.getState().autoPause, workout);
+    await commit(session, []);
+    if (session.workout && useSettings.getState().stepVoice) Speech.speak(spokenStep(session.workout, useSettings.getState().units), { language: 'en' });
     try {
       await begin();
     } catch (e) {

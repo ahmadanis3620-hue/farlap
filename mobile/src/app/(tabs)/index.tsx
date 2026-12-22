@@ -1,10 +1,12 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { formatDistance, formatDuration } from '../../core/format';
 import { formTrend } from '../../core/load';
 import { addDays, dailyLoads, goalProgress, startOfPeriod, sumOf, weekStreak } from '../../core/period';
+import { nextWorkout, PER_WEEK, PLAN_INFO } from '../../core/plans';
 import type { Activity } from '../../core/types';
+import { workoutSummary } from '../../core/workout';
 import { listActivities } from '../../db/activities';
 import { useQuery } from '../../db/changes';
 import { listGear, listGoals } from '../../db/library';
@@ -61,6 +63,7 @@ export default function Today() {
           </Row>
         </Card>
       ) : null}
+      {!recording ? <PlanCard /> : null}
       {error ? <Notice kind="bad">Your activities could not be read. Close the app and open it again. Nothing has been deleted.</Notice>
         : !data ? <Loading />
           : !data.latest ? <FirstTime />
@@ -87,6 +90,8 @@ export default function Today() {
 
       <Section title="More">
         <Card style={{ gap: 0 }}>
+          <ListRow icon="calendar-month-outline" title="Training plans" detail="From your first run to a half marathon" onPress={() => router.push('/plan' as Href)} />
+          <ListRow icon="timer-outline" title="Guided workouts" detail="Intervals and run-walk, said out loud" onPress={() => router.push('/workouts' as Href)} />
           <ListRow icon="trophy-outline" title="Records" detail="Your best times and biggest days" onPress={() => router.push('/records')} />
           <ListRow icon="chart-timeline-variant" title="Form" detail="How training adds up over weeks" onPress={() => router.push('/form')} />
           <ListRow icon="target" title="Goals" detail="Weekly, monthly, and yearly targets" onPress={() => router.push('/goals')} />
@@ -94,6 +99,28 @@ export default function Today() {
         </Card>
       </Section>
     </Screen>
+  );
+}
+
+/** The next run of the plan, with a button to start it. */
+function PlanCard() {
+  const { plan, units } = useSettings();
+  if (!plan) return null;
+  const next = nextWorkout(plan);
+  const info = PLAN_INFO[plan.kind];
+  return (
+    <Card onPress={() => router.push('/plan' as Href)} label={`${info.title} plan`}>
+      <Row>
+        <Icon name="calendar-check" tone="go" />
+        <View style={{ flex: 1 }}>
+          <T v="small" tone="soft">{`${info.title}, ${plan.done.length} of ${info.weeks * PER_WEEK} done`}</T>
+          <T v="strong">{next ? `Next: ${next.title}` : 'Plan finished. Well done!'}</T>
+          {next ? <T v="small" tone="soft">{workoutSummary(next.steps, units)}</T> : null}
+        </View>
+        <Icon name="chevron-right" tone="faint" />
+      </Row>
+      {next ? <Button title="Start this run" kind="go" icon="play" onPress={() => router.navigate({ pathname: '/go', params: { workout: next.id } } as Href)} /> : null}
+    </Card>
   );
 }
 

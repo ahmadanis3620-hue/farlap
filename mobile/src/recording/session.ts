@@ -5,6 +5,7 @@
 import { judge, newFilterState, type FilterState, type Judgement } from '../core/filter';
 import { addPoint, newTotals, type Totals } from '../core/stats';
 import type { Sport, TrackPoint } from '../core/types';
+import { startWorkout, type Workout, type WorkoutState } from '../core/workout';
 
 export type Phase = 'recording' | 'auto_paused' | 'paused';
 
@@ -33,6 +34,8 @@ export interface Session {
   interrupted?: boolean;
   /** How far the phone's clock is ahead of the GPS clock, in ms, and the recent delays it was taken from. */
   clock?: { offset: number; delays: number[] };
+  /** The guided workout being followed, if any. */
+  workout?: WorkoutState | null;
 }
 
 export type RawFix = Omit<TrackPoint, 'leg'>;
@@ -44,10 +47,11 @@ export const OPEN_GAP_S = 60;
 /** After a restart in the background, a longer gap than this stops the recording, in seconds. */
 export const BACKGROUND_GAP_S = 30 * 60;
 
-export function startSession(id: string, sport: Sport, now: number, autoPause: boolean): Session {
+export function startSession(id: string, sport: Sport, now: number, autoPause: boolean, workout?: Workout | null): Session {
   return {
     id, sport, startedAt: now, phase: 'recording', autoPause, leg: 0, pausedMs: 0,
     pauseStartedAt: null, laps: [], filter: newFilterState(), totals: newTotals(), seenAt: now,
+    ...(workout ? { workout: startWorkout(workout) } : {}),
   };
 }
 

@@ -194,8 +194,8 @@ If they say yes, for r/C25K:
 **Text:**
 
 I'm building Farlap, a free running tracker with no account and no subscription. It
-gives spoken updates every km or mile and keeps recording with the screen off. It does
-**not** have Couch to 5K run and walk intervals yet. Would intervals make it useful to
-you, and what annoys you about the app you use now?
+has a free 8-week "Start running" plan: run-walk intervals that it tells you out loud,
+up to 30 minutes without stopping. It keeps recording with the screen off. What would
+make it more useful to you, and what annoys you about the app you use now?
 
 Try it if you like: https://ahmaddataguru.com/farlap/app

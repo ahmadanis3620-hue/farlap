@@ -1,6 +1,7 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { at, T0 } from '../../core/__tests__/helpers';
+import { byDistance, byTime } from '../../core/workout';
 import { MIGRATIONS } from '../../db/schema';
 import type { RawFix } from '../session';
 import type { StartProblem } from '../source';
@@ -58,7 +59,8 @@ vi.mock('react-native', () => ({
     addEventListener: (_: string, l: (s: string) => void) => { phone.listeners.push(l); return { remove: () => undefined }; },
   },
 }));
-vi.mock('expo-speech', () => ({ speak: () => undefined }));
+const said = vi.hoisted(() => [] as string[]);
+vi.mock('expo-speech', () => ({ speak: (text: string) => { said.push(text); } }));
 vi.mock('../../backend/safety', () => ({ push: () => undefined, stop: async () => true }));
 vi.mock('../../config/polyfills', () => ({}));
 
@@ -101,10 +103,42 @@ beforeEach(() => {
   for (const m of MIGRATIONS) db.exec(m);
   box.db = db;
   Object.assign(phone, { handler: null, registered: false, starts: 0, stops: 0, asks: 0, ask: null, allowed: null });
+  said.length = 0;
 });
 afterEach(() => {
   vi.clearAllTimers();
   vi.useRealTimers();
+});
+
+describe('a guided workout', () => {
+  const workout = {
+    id: 'lib-test', title: 'Test',
+    steps: [byTime('walk', 60, 'warmup'), byDistance('hard', 200), byTime('walk', 30, 'cooldown')],
+  };
+  it('follows the steps as the GPS moves, says each one, and survives a restart', async () => {
+    let r = await launch();
+    await r.start('run', workout);
+    expect(said).toEqual(['Warm up: walk for 1 minute.']);
+    let m = await run(70, { fromM: 0, speed: 1.5 });
+    let w = r.useRecorder.getState().session!.workout!;
+    expect(w.index).toBe(1);
+    // Moving time only starts once the filter trusts the GPS, so the step ends a little after 60 s.
+    expect(w.fromS).toBeGreaterThan(55);
+    expect(said.at(-1)).toBe('Run fast for 200 metres.');
+
+    // The phone closes the app in the middle of the fast part.
+    m = await run(20, { fromM: m, speed: 3.5 });
+    r = await launch();
+    await r.restore();
+    expect(r.useRecorder.getState().session!.workout!.index).toBe(1);
+    await run(60, { fromM: m, speed: 3.5 });
+    w = r.useRecorder.getState().session!.workout!;
+    expect(w.index).toBe(2);
+    expect(said.at(-1)).toBe('Cool down: walk for 30 seconds.');
+    await run(40, { fromM: m + 210, speed: 1.5 });
+    expect(said.at(-1)).toMatch(/^Workout done/);
+    expect(said.filter((t) => t.startsWith('Workout done'))).toHaveLength(1);
+  });
 });
 
 describe('reopening after the app was closed', () => {

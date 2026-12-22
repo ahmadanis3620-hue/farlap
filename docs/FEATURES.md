@@ -13,6 +13,8 @@ Farlap does about it. Everything is free.
 | Keep recording with the screen off | Android foreground service, iOS background location | v1 |
 | Auto-pause, laps, live pace, distance, climb | Go tab | v1 |
 | Spoken updates | On-device speech, every km or mile | v1 |
+| Guided workouts | Run-walk, repeats, steady runs. Each step is said out loud and shown while recording | v1 |
+| Training plans | Our own plans: Start running (8 weeks), Faster 5K, 10K, half marathon. Three runs a week | v1 |
 | Recover after a crash | Points saved as they arrive | v1 |
 | Add an activity by hand | Manual entry | v1 |
 | Bring in old activities | GPX, TCX, and FIT files, including `.gz` and `.zip` | v1 |

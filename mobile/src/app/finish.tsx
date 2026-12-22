@@ -6,6 +6,7 @@ import type { Privacy } from '../core/types';
 import { useSettings } from '../db/settings';
 import { healthAvailable, healthProblem, sendToHealth } from '../features/health';
 import { matchActivity } from '../features/stretches';
+import { noteWorkout } from '../features/training';
 import * as recorder from '../recording/recorder';
 import { useRecorder } from '../recording/recorder';
 import { activeSeconds, endOf } from '../recording/session';
@@ -36,8 +37,11 @@ export default function Finish() {
     setBusy(true);
     try {
       // Saved as private first, so nothing can be uploaded before the choices below are kept.
-      const a = await recorder.finish({ title, notes, rpe, gearId, privacy: 'private' });
+      const workout = session.workout;
+      const a = await recorder.finish({ title: title.trim() || workout?.workout.title || '', notes, rpe, gearId, privacy: 'private' });
       if (!a) return;
+      // A plan run done is worth keeping, but never worth failing the save for.
+      await noteWorkout(workout).catch(() => undefined);
       // Opening it up is the last step. If it fails, too few people see it, never too many.
       await openUp(a, privacy, notesPrivate);
       // The activity is safe already. Matching is a bonus and must not block the person.
@@ -69,7 +73,7 @@ export default function Finish() {
           </Row>
         </Card>
         {count < 2 ? <Notice kind="warn">No route was recorded, because the phone had no GPS signal. You can still save the time.</Notice> : null}
-        <Field label="Title" value={title} onChangeText={setTitle} placeholder={defaultTitle(session.sport, session.startedAt)} maxLength={120} />
+        <Field label="Title" value={title} onChangeText={setTitle} placeholder={session.workout?.workout.title ?? defaultTitle(session.sport, session.startedAt)} maxLength={120} />
         <EffortPicker value={rpe} onChange={setRpe} />
         <GearPicker value={gearId} onChange={setGearId} />
         <Field label="Notes" value={notes} onChangeText={setNotes} multiline maxLength={4000} hint={notesHint(privacy, notesPrivate)} />

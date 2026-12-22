@@ -61,6 +61,7 @@ export default function SettingsScreen() {
         <Card>
           <SwitchRow title="Auto-pause" detail="Stops the timer when you stop. Changes apply to your next recording." value={s.autoPause} onChange={(autoPause) => save({ autoPause })} />
           <SwitchRow title="Spoken updates" detail={`Says your distance and time every ${s.units === 'metric' ? 'kilometre' : 'mile'}`} value={s.voice} onChange={(voice) => save({ voice })} />
+          <SwitchRow title="Say each workout step" detail="In a guided workout, says when to run, walk or speed up" value={s.stepVoice} onChange={(stepVoice) => save({ stepVoice })} />
           <SwitchRow title="Keep the screen on" detail="Easier to read, but uses more battery" value={s.keepAwake} onChange={(keepAwake) => save({ keepAwake })} />
           <ListRow icon="battery-heart-outline" title="Keep recording going" detail="If your phone stops recordings by itself" onPress={() => router.push('/battery-help' as Href)} />
         </Card>
