@@ -7,12 +7,12 @@ companies' names in listings.
 
 **Name (30 characters at most):** Farlap: Run, Ride & Hike
 
-**Short description (80 at most):** Free GPS tracker for runs, rides and hikes. No ads. No subscription.
+**Short description (80 at most):** Free GPS tracker for runs, rides and hikes. No subscription.
 
 **Full description:**
 
 Farlap records your runs, rides, walks and hikes, and helps you see how far you
-have come. Everything is free. There are no ads and nothing is locked.
+have come. Everything is free. There is no subscription and nothing is locked.
 
 RECORD
 • GPS route, distance, pace, speed and climb for 12 sports
@@ -48,7 +48,7 @@ Crews, take on Quests, and share a Safety link so family can follow you live.
 | Form | Answer |
 | --- | --- |
 | App access | All features work without a login. If social is on, give a test account. |
-| Ads | No |
+| Ads | No, for the first release. Change this before an update that adds ads (see PLAN.md, Earning money). |
 | Content rating | Fitness app. If social is on, answer yes to user interaction and to sharing location. |
 | Target audience | 13 and over |
 | Health apps | Activity and fitness |
@@ -101,7 +101,7 @@ answer "No data collected".
 | Device or other IDs | Sign-in records hold an IP address and the kind of device. Check whether Google counts these here. |
 
 All of these are optional, because the account is optional. Purpose: app functionality and
-account management. Nothing is used for ads. Data is encrypted while being sent. People can
+account management. Nothing is used for ads. If ads are added later, these answers change (see PLAN.md). Data is encrypted while being sent. People can
 ask for deletion in the app and at `delete-account.html`.
 
 ### App Store privacy answers

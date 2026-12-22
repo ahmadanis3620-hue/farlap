@@ -1,7 +1,7 @@
 # Farlap
 
-A free activity tracker for runs, rides, walks and hikes. No ads, no subscription,
-and no account needed. Built with Expo and React Native for Android and iOS.
+A free activity tracker for runs, rides, walks and hikes. No subscription, nothing
+locked, and no account needed. Built with Expo and React Native for Android and iOS.
 
 **Status:** in development. Not in the stores yet.
 

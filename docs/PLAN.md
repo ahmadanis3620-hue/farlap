@@ -1,8 +1,10 @@
 # Farlap: plan from study to store
 
-**Goal:** a free activity tracker, with no subscription and no ads, on Google
-Play first and the Apple App Store second. It covers what people use Strava for,
-with its own code, design, and names.
+**Goal:** a free activity tracker, with no subscription and nothing locked, on
+Google Play first and the Apple App Store second. It covers what people use Strava
+for, with its own code, design, and names. Later it may earn money from ads (see
+"Earning money" below), so nothing in the app or listing promises that there will
+never be ads.
 
 "Farlap" is a working name. It is set in `mobile/app.config.ts`, so it can change
 until the first store upload. After that, the package ID is permanent.
@@ -40,6 +42,36 @@ until the first store upload. After that, the package ID is permanent.
 | Apple Developer Program | $99 a year |
 | Maps | $0 (OpenFreeMap is donation-funded and has no uptime guarantee) |
 | Social backend | Free tier at first, then a paid plan as usage grows |
+
+## Earning money
+
+The owner wants to market Farlap as a free app and may add ads for income. The order
+that loses least:
+
+1. **Launch without ads.** An app with few users earns almost nothing from ads, and
+   the first reviews decide how the stores rank it. A first version without an ad
+   library also has fewer data answers for the store reviewers to check.
+2. **Add ads in an update** once people use it every week. Google AdMob works on
+   Android and iPhone. Banners earn little per view, so income grows with the number
+   of people, not with the number of ads.
+3. **Rules for the ads**, so they do not cost users or ratings:
+   - Never on the recording, finish, or Safety link screens, and never a full-screen ad
+     during or right after a recording. People look at those screens while moving.
+   - A banner at the bottom of the Journal and activity pages is enough to start.
+   - Location, routes, heart rate, and notes are never given to the ad library.
+   - Personalised ads only with consent. Europe and the UK need Google's consent form,
+     and iPhones need Apple's tracking question. Without consent, show plain ads.
+4. **What changes with ads:** the Google Play "Contains ads" answer and the
+   Data safety form (device IDs used for advertising), the `AD_ID` permission (and the
+   check in `.github/workflows/android.yml` that refuses it), the App Store privacy
+   labels, `privacy.html`, and an `app-ads.txt` file at the root of
+   ahmaddataguru.com.
+5. **Money and paperwork:** AdMob pays once earnings pass its payment threshold and the
+   tax form is filled in. In the EU, an app that earns money makes its developer a
+   "trader", and both stores then show the developer's address, phone number, and
+   email address there. A business address keeps a home address private.
+6. **Another option** that needs no tracking: an optional "Support Farlap" payment in
+   the app. Both stores take a share, and it can live next to ads.
 
 ## What only the owner can do
 
