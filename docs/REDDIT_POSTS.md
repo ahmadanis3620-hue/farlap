@@ -37,6 +37,7 @@ What it does now:
 - Splits, elevation and pace charts, best efforts from 400 m to marathon, weekly goals, and shoe mileage
 - Imports GPX, TCX, and FIT files, and exports everything as GPX or a zip
 - Private places: if you ever share an activity, the start, the end, and places you mark are cut out on the phone before anything is uploaded
+- On iPhone, it saves your runs to Apple Health and brings in your Apple Watch workouts
 
 The Android and iPhone apps are in testing. You can try the browser version now, with
 no install and no sign-up: https://ahmaddataguru.com/farlap/app
@@ -57,6 +58,7 @@ Looking for early users for Farlap, a tracker I'm building on my own.
 - No account needed. Activities are saved on your phone
 - Records with the screen off, and picks up again if the phone closes the app
 - Brings in your old GPX, TCX, and FIT files, and exports all of it
+- On iPhone, works with Apple Health, so Apple Watch workouts come in with their route
 
 Try it in the browser now: https://ahmaddataguru.com/farlap/app
 
