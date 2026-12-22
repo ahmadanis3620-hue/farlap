@@ -1,5 +1,6 @@
 """Uses the real app on an emulator: records a run with simulated GPS, turns the
-screen off, kills the app mid-recording, recovers, and saves.
+screen off, restarts Google Play services, kills the app mid-recording, recovers,
+and saves.
 
     python device_test.py <apk> <folder for screenshots>
 """
@@ -29,7 +30,9 @@ def shot(name: str) -> None:
 
 
 def nodes():
-    for _ in range(4):
+    for _ in range(8):
+        # Reading fails while the screen is moving. Without this, the previous screen would be read again.
+        adb("shell", "rm", "-f", "/sdcard/ui.xml", check=False)
         adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
         xml = adb("exec-out", "cat", "/sdcard/ui.xml", check=False)
         try:
@@ -95,6 +98,18 @@ def shown_km() -> float:
     return float(m.group(1))
 
 
+def settle(limit: float = 240) -> None:
+    """A new emulator is busy for minutes. Starting early makes Android kill its own services."""
+    end, calm = time.time() + limit, 0
+    while time.time() < end and calm < 3:
+        out = adb("shell", "top", "-b", "-n", "1", "-d", "3", check=False)
+        m = re.search(r"(\d+)%cpu.*?(\d+)%idle", out)
+        idle = int(m.group(2)) / int(m.group(1)) if m else 0
+        calm = calm + 1 if idle > 0.5 else 0
+        time.sleep(5)
+    print(f"[settle] ready after {limit - (end - time.time()):.0f} s", flush=True)
+
+
 def pid() -> str:
     return adb("shell", "pidof", APP, check=False).strip()
 
@@ -104,6 +119,7 @@ def main() -> None:
     adb("root", check=False)
     time.sleep(2)
     adb("wait-for-device")
+    settle()
     adb("install", "-r", APK)
     adb("logcat", "-c", check=False)
     adb("emu", "geo", "fix", str(LON0), str(LAT0), "20")
@@ -141,6 +157,16 @@ def main() -> None:
     gained = (after - before) * 1000
     print(f"[screen off] gained {gained:.0f} m, expected about {90 * SPEED:.0f} m", flush=True)
     assert 0.75 * 90 * SPEED < gained < 1.25 * 90 * SPEED, "Distance with the screen off is wrong"
+
+    # Phones restart Google Play services when it updates. The route must carry on.
+    gms = adb("shell", "pidof", "com.google.android.gms.persistent", check=False).split()
+    adb("shell", "kill", "-9", *gms)
+    walk.go(40)
+    restarted = shown_km()
+    gained = (restarted - after) * 1000
+    print(f"[play services restarted] gained {gained:.0f} m, expected about {40 * SPEED:.0f} m", flush=True)
+    assert gained > 0.5 * 40 * SPEED, "The route stopped when Google Play services restarted"
+    after = restarted
 
     old = pid()
     adb("shell", "kill", "-9", *old.split())
