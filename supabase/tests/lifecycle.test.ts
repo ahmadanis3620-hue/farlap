@@ -157,6 +157,8 @@ describe('deleting an account', () => {
     await gone.sql('insert into public.quest_member (quest_id) values ($1)', [await newQuest(pal)]);
     await gone.sql("select public.report_content('person', $1, 'spam', $2)", [pal.id, words]);
     await pal.sql("select public.report_content('post', $1, 'spam')", [mine]);
+    // A hidden post is also remembered by its activity.
+    await b.owner('update public.post set hidden_at = now() where id = $1', [mine]);
     const [link] = await gone.sql("select * from public.safety_start('run')");
     await gone.sql('select public.safety_push($1, $2)', [link!.id, JSON.stringify([{ t: Date.now(), lat: 1, lon: 1 }])]);
 

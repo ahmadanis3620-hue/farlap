@@ -228,6 +228,16 @@ create table private.rate_bucket (
 );
 create index rate_bucket_hour on private.rate_bucket (hour);
 
+-- Activities whose post is hidden, so that stopping sharing and sharing again,
+-- which makes a new post, cannot show it again.
+create table private.hidden_activity (
+  author_id uuid not null references public.profile (id) on delete cascade,
+  activity_id uuid not null,
+  post_id uuid not null,
+  hidden_at timestamptz not null,
+  primary key (author_id, activity_id)
+);
+
 -- Words that nobody can write where others read them. The list is at the end of
 -- the triggers below. See supabase/README.md for how to change it.
 create table private.banned_word (
@@ -407,6 +417,40 @@ begin
 end $$;
 create trigger check_post before insert or update on public.post for each row execute function private.check_post();
 
+-- A hidden post stays hidden when its activity is shared again. Its reports move
+-- to the new post, so the owner still finds them. Sharing again while the post
+-- is there only changes it, and then nothing moves.
+create function private.keep_hidden() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  was private.hidden_activity;
+begin
+  select * into was from private.hidden_activity h where h.author_id = new.author_id and h.activity_id = new.activity_id;
+  if found and not exists (select 1 from public.post t where t.id = was.post_id) then
+    new.hidden_at := was.hidden_at;
+    update public.report set target_id = new.id where target_kind = 'post' and target_id = was.post_id;
+    update private.hidden_activity set post_id = new.id where author_id = new.author_id and activity_id = new.activity_id;
+  end if;
+  return new;
+end $$;
+create trigger keep_hidden before insert on public.post for each row execute function private.keep_hidden();
+
+-- However a post is hidden or shown again: by reports, by the owner, or by hand.
+create function private.note_hidden() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.hidden_at is null then
+    delete from private.hidden_activity where author_id = new.author_id and activity_id = new.activity_id;
+  else
+    insert into private.hidden_activity (author_id, activity_id, post_id, hidden_at)
+      values (new.author_id, new.activity_id, new.id, new.hidden_at)
+      on conflict (author_id, activity_id) do update set post_id = excluded.post_id, hidden_at = excluded.hidden_at;
+  end if;
+  return null;
+end $$;
+create trigger note_hidden after update of hidden_at on public.post for each row
+  when (old.hidden_at is distinct from new.hidden_at) execute function private.note_hidden();
+
 create function private.check_quest() returns trigger
 language plpgsql set search_path = '' as $$
 begin
@@ -585,6 +629,7 @@ alter table public.report enable row level security;
 alter table public.safety_link enable row level security;
 alter table public.safety_point enable row level security;
 alter table private.rate_bucket enable row level security;
+alter table private.hidden_activity enable row level security;
 alter table private.banned_word enable row level security;
 
 create policy see on public.profile for select to authenticated

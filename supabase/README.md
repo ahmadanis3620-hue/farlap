@@ -176,6 +176,9 @@ select private.mod_close('paste-report-id-here');
 You can also set `suspended_at` or `hidden_at` by hand in the **Table Editor**. The result
 is the same, except that `mod_suspend` also ends the person's Safety link at once.
 
+A hidden post stays hidden if its author stops sharing the activity and shares it again.
+The new post takes over the old one's reports, so it is still in the queue.
+
 A suspended person can still delete their own things, block others, and delete their
 account. Someone who deletes their account can sign up again with a clean slate. To keep a
 person out, suspend them and leave the account as it is.

@@ -32,9 +32,8 @@ Fix these before turning it on. A privacy review found them, and they are not do
       home can make `centreFromLines()` in `core/privacy.ts` pick a wrong middle, so
       home gets a second circle. Fit circles to all old line ends first, then use the
       one whose middle is 30 to 115 m from the new place, with the size it had.
-- [ ] When reports hide a post, its author can show it again at once with Stop sharing
-      and sharing again, because that makes a new post. Keep hidden posts hidden by
-      activity id.
+- [x] When reports hid a post, its author could show it again at once with Stop sharing
+      and sharing again. Hidden posts now stay hidden by activity, with their reports.
 - [ ] `site/config.js` still has `YOUR_CONTACT_EMAIL`, so the pages show [contact email].
 
 ## 3. Google Play

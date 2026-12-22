@@ -128,6 +128,35 @@ describe('several reports', () => {
     expect(await sees(id)).toBe(false);
   });
 
+  it('keep it hidden when its activity is stopped and shared again', async () => {
+    const activity = crypto.randomUUID();
+    const id = await share(maker, { audience: 'public', activity });
+    for (const p of people.slice(0, 3)) await report(p, 'post', id);
+    expect(await sees(id)).toBe(false);
+    // Stop sharing, then share the same activity again. That makes a new post.
+    await maker.sql('delete from public.post where id = $1', [id]);
+    const again = await share(maker, { audience: 'public', activity });
+    expect(again).not.toBe(id);
+    expect(await sees(again)).toBe(false);
+    expect(await maker.sql('select hidden from public.post_card where id = $1', [again])).toEqual([{ hidden: true }]);
+    // Its reports came along, so the owner still finds it.
+    const queue = 'select distinct hidden, reports_about_this::int as n from private.report_queue where target_id = $1';
+    expect(await b.owner(queue, [again])).toEqual([{ hidden: true, n: 3 }]);
+    // Changing it while it is there keeps the same post and its reports.
+    expect(await share(maker, { audience: 'public', activity, title: 'Another title' })).toBe(again);
+    expect(await b.owner(queue, [again])).toEqual([{ hidden: true, n: 3 }]);
+    // Hidden by hand counts too.
+    const other = crypto.randomUUID();
+    const byHand = await share(maker, { audience: 'public', activity: other });
+    await b.owner('update public.post set hidden_at = now() where id = $1', [byHand]);
+    await maker.sql('delete from public.post where id = $1', [byHand]);
+    expect(await sees(await share(maker, { audience: 'public', activity: other }))).toBe(false);
+    // Once the owner shows it again, it stays visible when shared again.
+    await b.owner("select private.mod_hide('post', $1, false)", [again]);
+    await maker.sql('delete from public.post where id = $1', [again]);
+    expect(await sees(await share(maker, { audience: 'public', activity }))).toBe(true);
+  });
+
   it('work for comments, Crews, and Quests, and never suspend a person', async () => {
     const post = await share(maker, { audience: 'public' });
     const [comment] = await maker.sql("insert into public.comment (post_id, body) values ($1, 'x') returning id", [post]);
