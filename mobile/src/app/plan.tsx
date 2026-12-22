@@ -37,7 +37,7 @@ function Choose() {
     }
   };
   return (
-    <Screen footer={<Button title={`Start ${info.title}`} kind="go" icon="calendar-check" busy={busy} onPress={() => void begin()} />}>
+    <Screen footer={<Button title="Start this plan" kind="go" icon="calendar-check" busy={busy} onPress={() => void begin()} />}>
       <T v="title" accessibilityRole="header">Pick a goal</T>
       <T tone="soft">Three runs a week, with a day off between most of them. Each run is a guided workout: Farlap says every step out loud.</T>
       <Card>
