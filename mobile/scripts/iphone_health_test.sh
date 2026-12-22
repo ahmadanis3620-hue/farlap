@@ -16,11 +16,17 @@ xcrun simctl terminate "$UDID" "$ID" 2>/dev/null || true
 xcrun simctl install "$UDID" "$APP_PATH"
 xcrun simctl launch "$UDID" "$ID" >/dev/null
 sleep 8
-open_screen() { xcrun simctl openurl "$UDID" "farlap://$1"; sleep 3; }
-flow() { local name="$1"; shift; printf 'appId: %s\n---\n%s\n' "$ID" "$*" > "$OUT/$name.yaml"; maestro --device "$UDID" test "$OUT/$name.yaml"; }
+# Opens a screen by its link, then runs the steps. iOS asks before an app opens its own
+# link, so the answer is given when the question comes. "-" stays on the screen there is.
+flow() {
+  local name="$1" link="$2"; shift 2
+  { printf 'appId: %s\n---\n' "$ID"
+    [ "$link" = - ] || printf -- '- openLink: "farlap://%s"\n- tapOn: { text: "Open", optional: true }\n' "$link"
+    printf '%s\n' "$*"; } > "$OUT/$name.yaml"
+  maestro --device "$UDID" test "$OUT/$name.yaml"
+}
 
-open_screen apple-health
-flow health-on '
+flow health-on apple-health '
 - extendedWaitUntil: { visible: "Save my recordings", timeout: 30000 }
 - takeScreenshot: 07-apple-health
 - tapOn: "Save my recordings"
@@ -34,25 +40,23 @@ flow health-on '
 - takeScreenshot: 09-health-on'
 
 xcrun simctl location "$UDID" start --speed=3 --interval=1 51.5060,-0.1200 51.5120,-0.1200
-open_screen go
-flow health-start '
+flow health-start go '
 - tapOn: "Start run"
 - tapOn: { text: "Continue", optional: true }
 - extendedWaitUntil: { visible: "Pause", timeout: 30000 }'
 sleep 30
-flow health-save '
+flow health-save - '
 - tapOn: "Pause"
 - tapOn: "Finish"
 - tapOn: "Save"
 - extendedWaitUntil: { notVisible: "Save activity", timeout: 20000 }'
 # Saving to Apple Health happens after the activity opens. A problem shows as an alert.
 sleep 10
-flow health-saved '
+flow health-saved - '
 - assertNotVisible: "Not saved to Apple Health"
 - takeScreenshot: 10-saved-to-health'
 
-open_screen apple-health
-flow health-read '
+flow health-read apple-health '
 - tapOn: "Bring in workouts"
 - extendedWaitUntil: { visible: "Nothing was added|You already have these|.* added", timeout: 60000 }
 - takeScreenshot: 11-brought-in

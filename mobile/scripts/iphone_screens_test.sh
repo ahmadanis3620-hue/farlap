@@ -10,13 +10,19 @@ UDID=$(xcrun simctl list devices booted -j | python3 -c "
 import json, sys
 print([d['udid'] for l in json.load(sys.stdin)['devices'].values() for d in l][0])")
 
-open_screen() { xcrun simctl openurl "$UDID" "farlap://$1"; sleep 3; }
-flow() { local name="$1"; shift; printf 'appId: %s\n---\n%s\n' "$ID" "$*" > "$OUT/$name.yaml"; maestro --device "$UDID" test "$OUT/$name.yaml"; }
+# Opens a screen by its link, then runs the steps. iOS asks before an app opens its own
+# link, so the answer is given when the question comes. "-" stays on the screen there is.
+flow() {
+  local name="$1" link="$2"; shift 2
+  { printf 'appId: %s\n---\n' "$ID"
+    [ "$link" = - ] || printf -- '- openLink: "farlap://%s"\n- tapOn: { text: "Open", optional: true }\n' "$link"
+    printf '%s\n' "$*"; } > "$OUT/$name.yaml"
+  maestro --device "$UDID" test "$OUT/$name.yaml"
+}
 
 xcrun simctl launch "$UDID" "$ID" >/dev/null || true
 sleep 5
-open_screen workouts
-flow screens-workouts '
+flow screens-workouts workouts '
 - extendedWaitUntil: { visible: "Any time", timeout: 30000 }
 - takeScreenshot: 12-workouts
 - tapOn: "Run and walk"
@@ -24,22 +30,19 @@ flow screens-workouts '
 - assertVisible: "Run and walk"
 - takeScreenshot: 13-go-with-workout'
 
-open_screen plan
-flow screens-plan '
+flow screens-plan plan '
 - extendedWaitUntil: { visible: "Training days", timeout: 30000 }
 - takeScreenshot: 14-plans
 - tapOn: "Start this plan"
 - extendedWaitUntil: { visible: "Week 1", timeout: 20000 }
 - takeScreenshot: 15-plan-started'
 
-open_screen go
-flow screens-today '
+flow screens-today go '
 - tapOn: "Today(, tab.*)?"
 - extendedWaitUntil: { visible: "Start this run", timeout: 30000 }
 - takeScreenshot: 16-today-with-plan'
 
-open_screen settings
-flow screens-settings '
+flow screens-settings settings '
 - scrollUntilVisible: { element: "Say each workout step", timeout: 20000 }
 - takeScreenshot: 17-settings'
 echo "PASS training screens"
