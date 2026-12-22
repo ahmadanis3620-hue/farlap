@@ -1,8 +1,9 @@
 #!/bin/bash
 # Signs a built Farlap.app for no one in particular ("ad hoc"), so that it carries the
-# Apple Health permission from the Expo config. The simulator needs this to use Apple
-# Health. Sideloadly signs the app again with your own Apple Account; it may keep the
-# permission or drop it, depending on the account.
+# Apple Health permission from the Expo config. Only for the phone copy: Sideloadly signs
+# it again with your own Apple Account and may keep the permission or drop it, depending
+# on the account. Never use it on a simulator app, which macOS then refuses to open;
+# Xcode puts the permission into a simulator app itself when it is allowed to sign.
 #   bash sign_with_health.sh <Farlap.app>
 set -euo pipefail
 APP="$1"

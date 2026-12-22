@@ -30,17 +30,14 @@ jobs:
         run: |
           xcodebuild -workspace ios/Farlap.xcworkspace -scheme Farlap -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 \
-            -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO -quiet
+            -derivedDataPath build/sim -quiet
       - name: Record a simulated run
         if: inputs.simulator
         run: bash scripts/iphone_test.sh build/sim/Build/Products/Release-iphonesimulator/Farlap.app shots
       - name: Try Apple Health on the simulator
         if: always() && inputs.simulator
         continue-on-error: true
-        run: |
-          APP=build/sim/Build/Products/Release-iphonesimulator/Farlap.app
-          bash scripts/sign_with_health.sh "$APP"
-          bash scripts/iphone_health_test.sh "$APP" shots
+        run: bash scripts/iphone_health_test.sh build/sim/Build/Products/Release-iphonesimulator/Farlap.app shots
       - name: Open the browser version in Safari
         if: always() && inputs.simulator
         continue-on-error: true

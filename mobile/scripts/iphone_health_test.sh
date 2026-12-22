@@ -2,7 +2,7 @@
 # Tries Apple Health on the simulator, after iphone_test.sh. Turns on saving, records a
 # short run, checks it was saved without an error, then brings in workouts. The run
 # Farlap saved itself must be skipped, so nothing is added.
-#   bash iphone_health_test.sh <Farlap.app signed by sign_with_health.sh> <folder for screenshots>
+#   bash iphone_health_test.sh <Farlap.app built for the simulator, signed by Xcode> <folder for screenshots>
 set -euo pipefail
 APP_PATH="$1"; OUT="$(mkdir -p "$2" && cd "$2" && pwd)"; ID=com.ahmaddataguru.farlap
 export MAESTRO_CLI_NO_ANALYTICS=1 PATH="$PATH:$HOME/.maestro/bin"
