@@ -32,7 +32,7 @@ export interface ImportResult {
   stopped: boolean;
 }
 
-const NOT_SAVED = 'It could not be saved. Make sure the phone has free space, then try again.';
+export const NOT_SAVED = 'It could not be saved. Make sure the phone has free space, then try again.';
 const NOT_OPENED = 'It could not be opened. Save it to this phone first, then pick it again.';
 
 const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1) || path;
@@ -85,16 +85,15 @@ async function isDuplicate({ activity: a }: DerivedActivity): Promise<boolean> {
  * is added as private, so old activities are never shared by accident.
  * `isStopped` is asked between files, and what was added until then stays.
  */
-export async function importFiles(
-  files: readonly (string | PickedFile)[], onProgress?: (p: ImportProgress) => void, isStopped?: () => boolean,
-): Promise<ImportResult> {
-  const result: ImportResult = { added: 0, duplicates: 0, guessed: 0, failed: [], stopped: false };
-  const stretches = await readyStretches();
-  let done = 0;
-  let total = files.length;
-  const stop = () => (result.stopped ||= isStopped?.() ?? false);
+export const emptyResult = (): ImportResult => ({ added: 0, duplicates: 0, guessed: 0, failed: [], stopped: false });
 
-  const addAll = async (activities: ImportedActivity[]) => {
+/**
+ * Saves activities that were read already, and counts them in `result`.
+ * Ones that are here already are skipped, and all are added as private.
+ */
+export async function makeAdder(result: ImportResult): Promise<(activities: readonly ImportedActivity[]) => Promise<void>> {
+  const stretches = await readyStretches();
+  return async (activities) => {
     for (const a of activities) {
       const d = derive(a, Date.now());
       if (await isDuplicate(d)) { result.duplicates++; continue; }
@@ -105,6 +104,17 @@ export async function importFiles(
       await matchTrack(d.activity.id, a.sport, a.points, stretches, new Set()).catch(() => 0);
     }
   };
+}
+
+export async function importFiles(
+  files: readonly (string | PickedFile)[], onProgress?: (p: ImportProgress) => void, isStopped?: () => boolean,
+): Promise<ImportResult> {
+  const result = emptyResult();
+  const addAll = await makeAdder(result);
+  let done = 0;
+  let total = files.length;
+  const stop = () => (result.stopped ||= isStopped?.() ?? false);
+
   const step = async (name: string, load: () => Promise<Uint8Array>) => {
     onProgress?.({ done, total, added: result.added, name });
     await breathe();

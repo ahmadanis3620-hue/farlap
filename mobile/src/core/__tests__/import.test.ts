@@ -6,9 +6,11 @@ import { getDb } from '../../db/database';
 import { addStretch, stretchEfforts } from '../../db/library';
 import { useSettings } from '../../db/settings';
 import { exportEverything, fileTitle, shareGpx } from '../../features/exporting';
+import { importFromHealth, sendToHealth } from '../../features/health';
 import { importFiles } from '../../features/importing';
 import { matchActivity, matchStretch } from '../../features/stretches';
 import { deriveActivity } from '../activity';
+import { WORKOUT } from '../health';
 import { toCsv, toGpx } from '../export';
 import { distance, encodePolyline } from '../geo';
 import {
@@ -25,6 +27,25 @@ import { at, rng, steady, T0 } from './helpers';
 const phone = vi.hoisted(() => ({ files: new Map<string, Uint8Array>(), shared: [] as string[] }));
 
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
+/** A pretend Apple Health. `asked` counts permission sheets. */
+const apple = vi.hoisted(() => ({
+  workouts: [] as import('../health').HealthWorkout[], saved: [] as import('../health').HealthWorkoutForSaving[],
+  asked: 0, since: [] as (number | null)[], broken: new Set<number>(),
+}));
+vi.mock('../../health/health', () => ({
+  health: {
+    available: () => true,
+    ask: async () => { apple.asked++; },
+    list: async (since: number | null) => {
+      apple.since.push(since);
+      return apple.workouts.filter((w) => since == null || w.start >= since).map((w, i) => ({
+        type: w.type, start: w.start,
+        read: async () => { if (apple.broken.has(i)) throw new Error('gone'); return w; },
+      }));
+    },
+    save: async (w: import('../health').HealthWorkoutForSaving) => { apple.saved.push(w); },
+  },
+}));
 vi.mock('expo-sharing', () => ({ isAvailableAsync: async () => true, shareAsync: async (uri: string) => { phone.shared.push(uri); } }));
 vi.mock('expo-file-system', () => {
   const join = (parts: (string | { uri: string })[]) => parts.map((p) => (typeof p === 'string' ? p : p.uri)).join('/');
@@ -654,6 +675,65 @@ describe('importing and exporting on the phone', () => {
   });
   it('says so when there is nothing to export', async () => {
     await expect(exportEverything()).rejects.toThrow('no activities');
+  });
+});
+
+describe('Apple Health on the phone', () => {
+  const route = (seconds: number, fromS = 0) => steady(seconds, 3, { fromS }).map((p) => ({ t: p.t, lat: p.lat, lon: p.lon, acc: 5 }));
+  const run = (fromS: number) => ({
+    type: WORKOUT.running, start: T0 + fromS * 1000, end: T0 + (fromS + 600) * 1000, distanceM: 1800, movingS: 600,
+    routes: [route(600, fromS)], heart: [{ t: T0 + fromS * 1000, bpm: 150 }],
+  });
+
+  beforeEach(async () => {
+    const db = await getDb();
+    for (const table of ['activity', 'stretch', 'setting']) await db.runAsync(`DELETE FROM ${table}`);
+    useSettings.setState({ maxHr: 190, restHr: 50, healthReadAt: null });
+    Object.assign(apple, { workouts: [], saved: [], asked: 0, since: [], broken: new Set() });
+  });
+
+  it('brings in workouts once, privately, and later only reads newer ones', async () => {
+    apple.workouts = [run(0), { ...run(90_000), type: 50 }, run(200_000)];
+    const before = Date.now();
+    const first = await importFromHealth();
+    expect(first).toEqual({ added: 2, duplicates: 0, guessed: 0, failed: [], stopped: false });
+    expect(apple.asked).toBe(1);
+    const all = await listActivities();
+    expect(all.map((a) => [a.sport, a.source, a.privacy])).toEqual([['run', 'imported', 'private'], ['run', 'imported', 'private']]);
+    expect(all[0]!.distanceM).toBeCloseTo(1800, -1);
+    expect((await getTrack(all[1]!.id)).points).toHaveLength(601);
+    const readAt = useSettings.getState().healthReadAt!;
+    expect(readAt).toBeGreaterThanOrEqual(before);
+
+    // Read again from a day before, because Health can get workouts late. Those are skipped as duplicates.
+    expect(await importFromHealth()).toMatchObject({ added: 0 });
+    expect(apple.since).toEqual([null, readAt - 24 * 3600_000]);
+  });
+  it('does not move on after a workout it could not read, so it is tried again', async () => {
+    apple.workouts = [run(0), run(200_000)];
+    apple.broken.add(0);
+    expect(await importFromHealth()).toMatchObject({ added: 1, failed: [{ name: expect.stringMatching(/^Run, /), reason: expect.stringContaining('route') }] });
+    expect(useSettings.getState().healthReadAt).toBeNull();
+    apple.broken.clear();
+    expect(await importFromHealth()).toMatchObject({ added: 1, duplicates: 1, failed: [] });
+  });
+  it('stops between workouts when asked, and keeps what it added', async () => {
+    apple.workouts = [run(0), run(200_000), run(400_000)];
+    let asked = 0;
+    expect(await importFromHealth(undefined, () => ++asked > 1)).toMatchObject({ added: 1, stopped: true });
+    expect(useSettings.getState().healthReadAt).toBeNull();
+  });
+  it('sends a recording with its route', async () => {
+    const pts = steady(600, 3);
+    const d = deriveActivity(pts, { sport: 'ride', source: 'recorded', now: T0 });
+    await insertActivity(d.activity, pts, d.efforts);
+    await sendToHealth(d.activity.id);
+    expect(apple.saved).toHaveLength(1);
+    expect(apple.saved[0]).toMatchObject({ type: WORKOUT.cycling, start: T0 });
+    expect(apple.saved[0]!.places).toHaveLength(601);
+    expect(apple.saved[0]!.distanceM).toBeCloseTo(1800, -1);
+    await sendToHealth('missing');
+    expect(apple.saved).toHaveLength(1);
   });
 });
 

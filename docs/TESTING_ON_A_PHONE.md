@@ -51,6 +51,17 @@ You need a Windows PC or Mac and a cable.
 
 The $99 Apple Developer Program is only needed for TestFlight and the App Store.
 
+### Apple Health
+
+**farlap-iphone.ipa** cannot use Apple Health. The Health screen in Farlap then says
+"This copy of Farlap is not allowed to use Apple Health". Everything else works.
+
+To try Apple Health, use **farlap-iphone-health.ipa** from the same page in the same way.
+It asks for the Apple Health permission. Whether Sideloadly keeps it depends on the Apple
+Account: free accounts may not get it, and then Sideloadly shows an error or the app
+cannot use Health. If that happens, install **farlap-iphone.ipa** again. Your activities
+stay. The App Store and TestFlight versions always have Apple Health.
+
 ## What to try
 
 **Outside, about 20 minutes**

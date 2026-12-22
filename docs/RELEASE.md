@@ -70,6 +70,11 @@ Fix these before turning it on. A privacy review found them, and they are not do
 - [ ] `npx eas-cli@latest submit --platform ios` sends it to TestFlight.
 - [ ] Test the signed build on a real iPhone through TestFlight. The unsigned build
       already ran on the owner's iPhone (installed with Sideloadly) in December 2026.
+- [ ] Check Apple Health on the signed build: turn on **Save my recordings** in Settings,
+      Your data, Apple Health, record a short walk, and find it in the Health app. Then tap
+      **Bring in workouts** with a Watch workout in Health.
+- [ ] In the review notes, say where Apple Health is: Settings, Your data, Apple Health.
+      Apple rejects HealthKit apps whose Health features are hard to find.
 - [ ] Fill in the App Store listing and submit for review.
 
 ## Checking our own build with REA

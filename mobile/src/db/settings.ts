@@ -20,12 +20,16 @@ export interface Settings {
   locationExplained: boolean;
   /** Secret for privacy.ts. Never uploaded. */
   secret: string;
+  /** iPhone only. New recordings are saved to Apple Health too. */
+  healthSave: boolean;
+  /** When workouts were last brought in from Apple Health, so the next time only reads newer ones. */
+  healthReadAt: number | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   units: 'metric', lastSport: 'run', autoPause: true, voice: true, keepAwake: false,
   defaultPrivacy: 'private', trimM: 200, maxHr: null, restHr: null, weekStartsMonday: true,
-  welcomed: false, locationExplained: false, secret: '',
+  welcomed: false, locationExplained: false, secret: '', healthSave: false, healthReadAt: null,
 };
 
 interface Store extends Settings { ready: boolean }

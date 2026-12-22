@@ -18,7 +18,8 @@ Farlap does about it. Everything is free.
 | Bring in old activities | GPX, TCX, and FIT files, including `.gz` and `.zip` | v1 |
 | Take activities out | One GPX, or everything as a zip with a spreadsheet | v1 |
 | Heart-rate straps | Bluetooth | Later |
-| Watch apps, Health Connect, Apple Health | Separate native work | Later |
+| Apple Health | Save recordings with their route. Bring in workouts with route and heart rate | v1, iPhone |
+| Watch apps, Health Connect | Separate native work | Later |
 
 ## Understand
 

@@ -69,6 +69,12 @@ const config: ExpoConfig = {
       photosPermission: `${NAME} opens your photos so you can add pictures to an activity.`,
       cameraPermission: false, microphonePermission: false,
     }],
+    // Apple Health. Nothing runs in the background: Farlap only reads or saves when the person is using it.
+    ['@kingstinct/react-native-healthkit', {
+      NSHealthShareUsageDescription: `${NAME} reads your workouts, their routes and your heart rate from Apple Health when you bring them in. They stay on this phone unless you share an activity yourself.`,
+      NSHealthUpdateUsageDescription: `${NAME} saves the activities you record to Apple Health, with their route, so they count in the Health and Fitness apps.`,
+      background: false,
+    }],
     'expo-sqlite', 'expo-font', 'expo-web-browser', 'expo-image', 'expo-sharing',
     '@react-native-community/datetimepicker', '@maplibre/maplibre-react-native',
   ],

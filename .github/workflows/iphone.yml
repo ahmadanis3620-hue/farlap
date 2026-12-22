@@ -34,6 +34,13 @@ jobs:
       - name: Record a simulated run
         if: inputs.simulator
         run: bash scripts/iphone_test.sh build/sim/Build/Products/Release-iphonesimulator/Farlap.app shots
+      - name: Try Apple Health on the simulator
+        if: always() && inputs.simulator
+        continue-on-error: true
+        run: |
+          APP=build/sim/Build/Products/Release-iphonesimulator/Farlap.app
+          bash scripts/sign_with_health.sh "$APP"
+          bash scripts/iphone_health_test.sh "$APP" shots
       - name: Open the browser version in Safari
         if: always() && inputs.simulator
         continue-on-error: true
@@ -48,8 +55,16 @@ jobs:
             -derivedDataPath build/phone CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet
           mkdir -p Payload && cp -R build/phone/Build/Products/Release-iphoneos/Farlap.app Payload/
           zip -qry farlap-iphone.ipa Payload && ls -la farlap-iphone.ipa
+      - name: Make a second copy that asks for Apple Health
+        # Sideloadly may refuse it or drop the permission, depending on the Apple Account.
+        # The first copy then still works, without Apple Health.
+        continue-on-error: true
+        run: |
+          mkdir -p health && cp -R Payload health/
+          bash scripts/sign_with_health.sh health/Payload/Farlap.app
+          (cd health && zip -qry ../farlap-iphone-health.ipa Payload) && ls -la farlap-iphone-health.ipa
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: farlap-iphone, path: mobile/farlap-iphone.ipa, retention-days: 14 }
+        with: { name: farlap-iphone, path: "mobile/farlap-iphone*.ipa", retention-days: 14 }
 
   publish:
     # Separate, so that nothing from npm or CocoaPods ever runs with write access.
@@ -63,4 +78,4 @@ jobs:
         with: { name: farlap-iphone, path: ipa }
       - run: |
           gh release view test-build >/dev/null 2>&1 || gh release create test-build --prerelease --title "Test build" --notes "Test builds. See docs/TESTING_ON_A_PHONE.md." --target "$GITHUB_SHA"
-          gh release upload test-build ipa/farlap-iphone.ipa --clobber
+          gh release upload test-build ipa/*.ipa --clobber

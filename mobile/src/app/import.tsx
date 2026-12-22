@@ -1,7 +1,8 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { router, Stack } from 'expo-router';
+import { router, Stack, type Href } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
+import { healthAvailable } from '../features/health';
 import { discardCopies, importFiles, type ImportProgress, type ImportResult } from '../features/importing';
 import { Button, Card, ListRow, Notice, Row, Screen, Section, Stat, T } from '../ui/kit';
 import { radius, useTheme } from '../ui/theme';
@@ -77,36 +78,46 @@ export default function ImportScreen() {
         <ListRow icon="numeric-2-circle-outline" title="Save them to this phone" detail="You can leave a zip as it is. All activities inside it are found." />
         <ListRow icon="numeric-3-circle-outline" title="Pick them here" detail="Choose one file or many at once. Activities you already have are skipped." />
       </Card>
+      {healthAvailable() ? (
+        <Card>
+          <ListRow icon="heart-pulse" title="Workouts in Apple Health" detail="Bring them in without any files" onPress={() => router.push('/apple-health' as Href)} />
+        </Card>
+      ) : null}
       <Notice>Imported activities are private. Nobody else sees them unless you change that for an activity yourself.</Notice>
     </Screen>
   );
 }
 
-function Working({ done, total, added, name }: ImportProgress) {
+/** What is being read, for the words on screen. */
+export interface ImportWords { one: string; many: string; again: string }
+const FILES: ImportWords = { one: 'file', many: 'files', again: 'Pick the same files again to go on.' };
+const upper = (w: string) => w[0]!.toUpperCase() + w.slice(1);
+
+export function Working({ done, total, added, name, words = FILES }: ImportProgress & { words?: ImportWords }) {
   const { c } = useTheme();
   const share = total ? done / total : 0;
   return (
     <Card>
       <T v="heading" accessibilityRole="header">Adding your activities</T>
-      <View accessible accessibilityRole="progressbar" accessibilityLabel="Files read" accessibilityValue={{ min: 0, max: total, now: done }}
+      <View accessible accessibilityRole="progressbar" accessibilityLabel={`${upper(words.many)} read`} accessibilityValue={{ min: 0, max: total, now: done }}
         style={{ height: 10, borderRadius: radius.full, backgroundColor: c.sunken, overflow: 'hidden' }}>
         <View style={{ width: `${share * 100}%`, height: '100%', borderRadius: radius.full, backgroundColor: c.go }} />
       </View>
-      <T tone="soft">{`File ${Math.min(done + 1, total)} of ${total}, ${count(added, 'activity', 'activities')} added`}</T>
+      <T tone="soft">{`${upper(words.one)} ${Math.min(done + 1, total)} of ${total}, ${count(added, 'activity', 'activities')} added`}</T>
       {name ? <T v="small" tone="faint" numberOfLines={1}>{name}</T> : null}
-      <T v="small" tone="soft">Keep the app open until this is done. Large files can take a few seconds each.</T>
+      <T v="small" tone="soft">{`Keep the app open until this is done. Long ${words.many} can take a few seconds each.`}</T>
     </Card>
   );
 }
 
-function Result({ added, duplicates, guessed, failed, stopped }: ImportResult) {
+export function Result({ added, duplicates, guessed, failed, stopped, words = FILES }: ImportResult & { words?: ImportWords }) {
   const heading = added ? `${count(added, 'activity', 'activities')} added`
     : duplicates && !failed.length ? 'You already have these' : 'Nothing was added';
   const more = failed.length - SHOWN_PROBLEMS;
   return (
     <>
       <T v="title" accessibilityRole="header">{heading}</T>
-      {stopped ? <Notice>You stopped before all files were read. Pick the same files again to go on. What you already have is skipped.</Notice> : null}
+      {stopped ? <Notice>{`You stopped before all ${words.many} were read. ${words.again} What you already have is skipped.`}</Notice> : null}
       <Card>
         <Row wrap>
           <Stat label="Added" value={String(added)} />
@@ -120,8 +131,8 @@ function Result({ added, duplicates, guessed, failed, stopped }: ImportResult) {
       {failed.length ? (
         <Section title="Not added">
           <Card>
-            {failed.slice(0, SHOWN_PROBLEMS).map((f, i) => <ListRow key={i} icon="file-alert-outline" title={f.name} detail={f.reason} />)}
-            {more > 0 ? <T v="small" tone="soft">{`And ${count(more, 'more file', 'more files')}.`}</T> : null}
+            {failed.slice(0, SHOWN_PROBLEMS).map((f, i) => <ListRow key={i} icon="alert-circle-outline" title={f.name} detail={f.reason} />)}
+            {more > 0 ? <T v="small" tone="soft">{`And ${count(more, `more ${words.one}`, `more ${words.many}`)}.`}</T> : null}
           </Card>
         </Section>
       ) : null}
