@@ -68,7 +68,8 @@ Fix these before turning it on. A privacy review found them, and they are not do
 - [ ] `npx eas-cli@latest build --platform ios --profile production` builds in the
       cloud. No Mac is needed.
 - [ ] `npx eas-cli@latest submit --platform ios` sends it to TestFlight.
-- [ ] Test on a real iPhone. The iPhone version has **not** been run yet.
+- [ ] Test the signed build on a real iPhone through TestFlight. The unsigned build
+      already ran on the owner's iPhone (installed with Sideloadly) in December 2026.
 - [ ] Fill in the App Store listing and submit for review.
 
 ## Checking our own build with REA
