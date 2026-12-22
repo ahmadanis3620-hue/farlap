@@ -40,7 +40,7 @@ export function CrewForm({ start, button, onSave }: { start: CrewDetails; button
         <SwitchRow title="Approve new members" value={!isOpen} onChange={(v) => setOpen(!v)}
           detail={isOpen ? 'Off. Anyone who is signed in can join.' : 'On. The owner and admins accept each new member.'} />
       </Card>
-      <T v="small" tone="soft">Everyone who is signed in can find the Crew and read its name and description. Only members see who is in it.</T>
+      <T v="small" tone="soft">Everyone who is signed in can find the Crew, read its name and description, and see who runs it. Only members see who else is in it.</T>
     </Screen>
   );
 }

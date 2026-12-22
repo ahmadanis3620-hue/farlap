@@ -162,7 +162,8 @@ describe('deleting an account', () => {
 
     const needles = [gone.id, 'del_gone', words, activity, link!.id as string];
     // Everything above touched every table, or the check below would prove little.
-    expect(await traces(...needles)).toEqual(await tables());
+    // The word list is about nobody.
+    expect(await traces(...needles)).toEqual((await tables()).filter((t) => t !== 'private.banned_word'));
 
     expect(await b.anon.fails('select public.delete_my_account()')).toMatch(DENIED);
     await gone.sql('select public.delete_my_account()');

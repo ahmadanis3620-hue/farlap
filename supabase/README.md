@@ -146,7 +146,10 @@ If your project uses its own domain instead of `supabase.co`, add that domain to
 Both app stores require you to act on reports. Look at them at least once a day after launch.
 Everything here runs in the **SQL Editor**. Nobody can do it from the app.
 
-See what is open, oldest first:
+When three different people report the same activity, comment, Crew, or Quest, it is hidden
+at once, and stays hidden until you decide. People are never suspended automatically.
+See what is open. What most people reported comes first, and `hidden` says whether it is
+hidden already:
 
 ```sql
 select * from private.report_queue;
@@ -156,8 +159,11 @@ select * from private.report_queue;
 deleted since. `target_id` is the id you need below.
 
 ```sql
--- Hide one thing. Use 'post', 'comment', 'crew', or 'quest'. Add ", false" to show it again.
+-- Hide one thing. Use 'post', 'comment', 'crew', or 'quest'.
 select private.mod_hide('post', 'paste-target-id-here');
+-- It is fine: show it again. This also closes its reports, and only new reports from
+-- three other people can hide it once more.
+select private.mod_hide('post', 'paste-target-id-here', false);
 
 -- Suspend a person: they cannot post, and everything they made is hidden.
 select private.mod_suspend('their_handle');
@@ -173,6 +179,48 @@ is the same, except that `mod_suspend` also ends the person's Safety link at onc
 A suspended person can still delete their own things, block others, and delete their
 account. Someone who deletes their account can sign up again with a clean slate. To keep a
 person out, suspend them and leave the account as it is.
+
+To change how many reports hide something, run this with another number:
+
+```sql
+create or replace function private.reports_to_hide() returns bigint
+language sql stable set search_path = '' as $$ select 3::bigint $$;
+```
+
+## The word list
+
+The server refuses handles, names, bios, titles, notes, comments, Crews, and Quests that
+contain a word from `private.banned_word`. The app then says that some words are not
+allowed. An activity still goes up, but without its title and notes.
+
+The list starts short and in English. Add what fits your users:
+
+```sql
+select * from private.banned_word order by word;                              -- see the list
+insert into private.banned_word (word) values ('example');                    -- the whole word only
+insert into private.banned_word (word, inside) values ('example', true);      -- also inside longer words
+delete from private.banned_word where word = 'example';                       -- take it off
+select private.has_banned_word('Try a sentence here');                        -- true means refused
+```
+
+- Capitals, accents, `4` for a, `0` for o, spaces between letters, and stretched words are
+  handled for you. Write the plain word, without numbers. Endings are not: add plurals yourself.
+- A phrase works too, such as `'some two words'`.
+- Use `inside` only for a word that no ordinary word contains. Scunthorpe, Essex, cockpit,
+  and people called Dick are why the standard is whole words.
+- Adding a word does not touch what is already online. Find that with:
+
+  ```sql
+  select id, title from public.post where private.has_banned_word(title || ' ' || notes);
+  ```
+
+- A list only stops the obvious. Reports, blocking, and you do the rest.
+
+## Your contact address
+
+Both stores want people to reach you from inside the app. **Settings**, **About**,
+**Contact us** opens the contact part of `terms.html`, and that address comes from
+`site/config.js`. Fill it in before you publish, and open it once on a phone to check.
 
 ## Deleting an account by email request
 
@@ -208,8 +256,8 @@ one, edit the `rate` triggers in a new migration.
 - The free plan is enough for testing. It has no backups, and Supabase pauses free
   projects that nobody uses for a week. Use a paid plan before a public launch.
 - **Security Advisor** lists a few notes about this project. These are intended:
-  "RLS enabled, no policy" on `report`, `safety_link`, `safety_point`, and `rate_bucket`
-  means that only functions may touch them, and `safety_view` is meant to be open to
+  "RLS enabled, no policy" on `report`, `safety_link`, `safety_point`, `rate_bucket`, and
+  `banned_word` means that only functions may touch them, and `safety_view` is meant to be open to
   everyone. Take any other warning seriously.
 
 ## Changing the database later
@@ -222,5 +270,5 @@ The tests load the migration into a real Postgres on your computer and try to br
 Run them after every change, from the `mobile` folder with a capital drive letter:
 
 ```sh
-npx vitest run ../supabase/tests src/backend
+npx vitest run ../supabase/tests src/backend src/db
 ```

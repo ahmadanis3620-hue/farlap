@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { supabase } from './client';
 import { BackendError, toBackendError } from './errors';
-import { stop } from './safety';
+import { stop, visibleUntil } from './safety';
 
 /** Sign-in by email code. There are no passwords to forget or leak. */
 
@@ -41,11 +41,16 @@ export async function verifyCode(email: string, code: string): Promise<void> {
   if (error) throw toBackendError(error);
 }
 
-/** Signs out on this phone, even when offline. Shared activities stay on the server. */
-export async function signOut(): Promise<void> {
-  if (!supabase) return;
+/**
+ * Signs out on this phone, even when offline. Shared activities stay on the
+ * server. Returns until when a Safety link stays visible because the phone could
+ * not reach the server to end it, or null. Tell the person about that.
+ */
+export async function signOut(): Promise<number | null> {
+  if (!supabase) return null;
   // Ending a safety link needs the session, so do it first.
   await stop().catch(() => false);
   // With 'local' the phone forgets the session before it tells the server.
   await supabase.auth.signOut({ scope: 'local' });
+  return visibleUntil();
 }

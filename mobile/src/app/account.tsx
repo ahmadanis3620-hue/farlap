@@ -6,7 +6,7 @@ import { signOut, useSession } from '../backend/auth';
 import { useSafetyLink } from '../backend/safety';
 import { shortDay } from '../features/social';
 import { Button, Card, Field, Icon, ListRow, Notice, Row, Screen, Section, SwitchRow, T } from '../ui/kit';
-import { AccountNotices, Avatar, openPerson, useAction, WithMe } from '../ui/social';
+import { AccountNotices, Avatar, linkLeftOn, openPerson, SharingNotices, useAction, WithMe } from '../ui/social';
 import { space } from '../ui/theme';
 
 // The website tells people to open People, then "Your profile", then "Delete account".
@@ -28,16 +28,21 @@ function Profile({ me }: { me: Me }) {
     setOpen(!on);
     if (!(await act(() => updateProfile({ isOpen: !on })))) setOpen(null);
   };
+  const out = () => void act(async () => {
+    const until = await signOut();
+    if (until) Alert.alert('You are signed out', linkLeftOn(until));
+  });
   const leave = () => {
-    if (!link) { void act(signOut); return; }
+    if (!link) { out(); return; }
     Alert.alert('Sign out?', 'Your Safety link ends too, so nobody can follow you any more.', [
-      { text: 'Stay signed in', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: () => void act(signOut) },
+      { text: 'Stay signed in', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: out },
     ]);
   };
 
   return (
     <Screen>
       <AccountNotices me={me} />
+      <SharingNotices />
       <Card>
         <Row>
           <Avatar name={me.name} size={60} />

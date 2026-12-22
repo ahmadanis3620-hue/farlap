@@ -1,11 +1,12 @@
-import { encodePolyline, simplify } from '../core/geo';
-import { shareablePieces, type PrivateZone } from '../core/privacy';
+import { decodePolyline, encodePolyline, simplify } from '../core/geo';
+import { hideParts, type Numbers, type PrivateZone } from '../core/privacy';
 import { SPORT_INFO, type Activity, type TrackPoint } from '../core/types';
 import { getActivity, getTrack } from '../db/activities';
-import { listZones } from '../db/library';
-import { loadSettings, useSettings, type Settings } from '../db/settings';
-import { areNotesPrivate, beginSync, markRemoved, markSending, markSent, pendingRemovals, pendingUploads } from '../db/sync';
-import { removePosts, sharePost, type Share } from './api';
+import { bump } from '../db/changes';
+import { loadSettings, useSettings } from '../db/settings';
+import { coverFor, keepLineEnds } from '../db/spots';
+import { areNotesPrivate, beginSync, keepRules, markReady, markRemoved, markSending, markSent, pendingRemovals, pendingUploads } from '../db/sync';
+import { listMyLines, removePosts, sharePost, type Share } from './api';
 import { toBackendError, type BackendProblem } from './errors';
 import { myId } from './request';
 import { finishStops } from './safety';
@@ -22,28 +23,31 @@ const whole = (v: number, max: number): number => (Number.isFinite(v) ? Math.min
 /**
  * Decides exactly what leaves the phone for one activity, or null when it is
  * private. Everything not listed here stays: heart rate, cadence, power, effort,
- * load, gear, photos, altitude, exact times, and every point near a hidden place.
+ * load, gear, photos, altitude, exact times, every point near a hidden place, and
+ * the exact distance, time, and climb of an activity with a hidden part.
  */
 export function buildShare(
   activity: Activity & { /** The person asked to keep the notes on the phone. */ notesPrivate?: boolean },
-  points: readonly TrackPoint[], settings: Pick<Settings, 'trimM' | 'secret'>, zones: readonly PrivateZone[],
+  points: readonly TrackPoint[], circles: readonly PrivateZone[],
+  /** What went online with a line that is hidden completely now. The exact numbers must not follow it. */
+  before: Numbers | null = null,
 ): Share | null {
   if (activity.privacy === 'private') return null;
-  // Without the secret, anyone could work out the centre of a hidden circle.
-  if (!settings.secret) throw new Error('Settings are not loaded');
-  const movingS = whole(activity.movingS, MAX.seconds);
+  const { pieces, numbers } = hideParts(points, circles, activity.sport, activity);
+  const n = pieces.length ? numbers : before ?? numbers;
+  const movingS = whole(n.movingS, MAX.seconds);
   return {
     activityId: activity.id,
     sport: activity.sport,
     title: clip(activity.title, MAX.title) || SPORT_INFO[activity.sport].label,
     notes: activity.notesPrivate ? '' : clip(activity.notes, MAX.notes),
     startedAt: Math.round(activity.startedAt / 60_000) * 60_000,
-    elapsedS: Math.max(movingS, whole(activity.elapsedS, MAX.seconds)),
+    elapsedS: Math.max(movingS, whole(n.elapsedS, MAX.seconds)),
     movingS,
-    distanceM: whole(activity.distanceM, MAX.metres),
-    climbM: whole(activity.climbM, MAX.climb),
+    distanceM: whole(n.distanceM, MAX.metres),
+    climbM: whole(n.climbM, MAX.climb),
     audience: activity.privacy,
-    pieces: encodePieces(shareablePieces(points, settings.trimM, zones, settings.secret).flatMap(splitAtPauses)),
+    pieces: encodePieces(pieces.flatMap(splitAtPauses)),
   };
 }
 
@@ -102,6 +106,8 @@ export function syncNow(): Promise<SyncResult> {
         total.stopped = toBackendError(e).problem;
       }
     } while (again && !total.stopped);
+    // Open screens show an older copy now.
+    if (total.uploaded || total.removed) bump('social');
     return total;
   })().finally(() => { running = null; });
   return running;
@@ -110,38 +116,50 @@ export function syncNow(): Promise<SyncResult> {
 async function syncOnce(total: SyncResult): Promise<void> {
   const account = await myId();
   await finishStops();
-  const { trimM, secret } = useSettings.getState().ready ? useSettings.getState() : await loadSettings();
-  const zones = await listZones();
-  await beginSync(account, JSON.stringify([trimM, ...zones.map((z) => `${z.lat},${z.lon},${z.radiusM}`).sort()]));
+  const { trimM } = useSettings.getState().ready ? useSettings.getState() : await loadSettings();
+  const isNew = await beginSync(account, trimM);
 
   // Taking things down comes first, because someone is waiting for it to be gone.
-  await takeDown(total);
-  for (const id of await pendingUploads()) {
-    await markSending(id);
-    const activity = await getActivity(id);
-    if (!activity) continue;
-    const share = buildShare({ ...activity, notesPrivate: await areNotesPrivate(id) }, (await getTrack(id)).points, { trimM, secret }, zones);
-    if (!share) continue;
-    try {
-      await sharePost(share);
-    } catch (e) {
-      const { problem } = toBackendError(e);
-      if (problem !== 'invalid') throw e;
-      // One odd activity must not hold up the others.
-      total.failed++;
-      continue;
-    }
-    await markSent(id, activity.updatedAt);
-    total.uploaded++;
+  await takeDown(account, total);
+  if (isNew) {
+    // Lines shared from an earlier phone keep the hidden circles of this one where they were.
+    await keepLineEnds((await listMyLines()).flat().flatMap((line) => { const p = decodePolyline(line); return p.length ? [p[0]!, p[p.length - 1]!] : []; }));
+    await markReady(account);
   }
+  for (const id of await pendingUploads(account)) await upload(account, id, total);
   // Some may have been deleted or made private while they were being sent.
-  await takeDown(total);
+  await takeDown(account, total);
 }
 
-async function takeDown(total: SyncResult): Promise<void> {
-  const ids = await pendingRemovals();
+async function upload(account: string, id: string, total: SyncResult): Promise<void> {
+  const before = await markSending(account, id);
+  const activity = await getActivity(id);
+  if (!activity) return;
+  const { points } = await getTrack(id);
+  const { circles, rules } = await coverFor(points, useSettings.getState().trimM, before);
+  const share = buildShare({ ...activity, notesPrivate: await areNotesPrivate(id) }, points, circles, rules.numbers);
+  if (!share) return;
+  const { distanceM, movingS, elapsedS, climbM } = share;
+  await keepRules(account, id, share.pieces.length ? { ...rules, line: true, numbers: { distanceM, movingS, elapsedS, climbM } } : rules);
+  const send = (s: Share) => sharePost(s).then(() => null, (e: unknown) => {
+    const { problem } = toBackendError(e);
+    // One odd activity must not hold up the others.
+    if (problem === 'words' || problem === 'invalid') return problem;
+    throw e;
+  });
+  let problem = await send(share);
+  const refused = problem === 'words';
+  // Hiding more, or showing it to fewer people, must not fail because of a word in the title.
+  if (refused) problem = await send({ ...share, title: SPORT_INFO[activity.sport].label, notes: '' });
+  if (problem) { total.failed++; return; }
+  await markSent(account, id, refused);
+  total.uploaded++;
+}
+
+async function takeDown(account: string, total: SyncResult): Promise<void> {
+  const ids = await pendingRemovals(account);
   if (!ids.length) return;
   await removePosts(ids);
-  await markRemoved(ids);
+  await markRemoved(account, ids);
   total.removed += ids.length;
 }

@@ -1,22 +1,22 @@
 import * as Location from 'expo-location';
 import { Stack } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { formatClimb } from '../core/format';
 import { boundsOf } from '../core/geo';
-import { hiddenCircle } from '../core/privacy';
+import type { Spot } from '../core/privacy';
 import type { LatLon } from '../core/types';
 import { listActivities } from '../db/activities';
 import { useQuery } from '../db/changes';
 import { addZone, deleteZone, listZones, type SavedZone } from '../db/library';
 import { useSettings } from '../db/settings';
+import { keepSpot, previewSpot, SIZES_M, zoneCircles } from '../db/spots';
 import { startArea } from '../features/routes';
 import { hasLocationPermission } from '../recording/source';
 import { Button, Card, Choice, Empty, Field, IconButton, ListRow, Loading, Notice, Row, Screen, Section, T } from '../ui/kit';
 import { MapView } from '../ui/MapView';
+import { askToShowMore } from '../ui/share';
 import { radius, useTheme } from '../ui/theme';
-
-const SIZES = [200, 400, 800];
 
 export default function PrivatePlaces() {
   const zones = useQuery('zones', ['zone'], listZones);
@@ -28,9 +28,18 @@ export default function PrivatePlaces() {
   if (zones.error) return <Screen>{title}<Notice kind="bad">We could not load your private places. Go back and try again. ({zones.error.message})</Notice></Screen>;
   if (!zones.data) return <Screen>{title}<Loading /></Screen>;
 
-  const remove = (z: SavedZone) => Alert.alert(`Delete “${z.name}”?`, 'Activities you share, also the ones you shared before, can then show routes near this place.', [
+  const deletePlace = async (z: SavedZone) => {
+    setProblem(null);
+    try {
+      await deleteZone(z.id);
+      await askToShowMore();
+    } catch (e) {
+      setProblem(`The place was not deleted. Try again. (${e instanceof Error ? e.message : String(e)})`);
+    }
+  };
+  const remove = (z: SavedZone) => Alert.alert(`Delete “${z.name}”?`, 'Activities you share from now on can then show routes near this place. The ones you already shared keep it hidden.', [
     { text: 'Keep it', style: 'cancel' },
-    { text: 'Delete', style: 'destructive', onPress: () => { deleteZone(z.id).catch((e: Error) => setProblem(`The place was not deleted. Try again. (${e.message})`)); } },
+    { text: 'Delete', style: 'destructive', onPress: () => void deletePlace(z) },
   ]);
 
   if (adding) return <>{title}<Adder zones={zones.data} onDone={() => setAdding(false)} /></>;
@@ -53,7 +62,7 @@ export default function PrivatePlaces() {
       ) : (
         <Card><Empty icon="shield-home-outline" title="No private places yet" body="Add your home, work, or any place that you do not want to show on shared activities." /></Card>
       )}
-      <Notice>Places are saved only on this phone. When you add or delete one, activities that you shared before are updated too, the next time your phone is online.</Notice>
+      <Notice>Places are saved only on this phone. When you add one, it is also hidden on activities you already shared, the next time your phone is online. When you delete one, those stay as they are, unless you say otherwise.</Notice>
     </Screen>
   );
 }
@@ -71,8 +80,11 @@ function ring(centre: LatLon, radiusM: number): LatLon[] {
 function Adder({ zones, onDone }: { zones: readonly SavedZone[]; onDone: () => void }) {
   const { c } = useTheme();
   const units = useSettings((s) => s.units);
-  const secret = useSettings((s) => s.secret);
-  const [place, setPlace] = useState<LatLon | null>(null);
+  const circles = useQuery('zone-circles', ['zone'], zoneCircles).data;
+  // The circle belongs to the spot, not to the exact place, so nearby places can share one.
+  const [picked, setPicked] = useState<{ place: LatLon; spot: Spot } | null>(null);
+  const place = picked?.place;
+  const taps = useRef(0);
   const [name, setName] = useState('');
   const [radiusM, setRadius] = useState(400);
   const [busy, setBusy] = useState(false);
@@ -83,22 +95,28 @@ function Adder({ zones, onDone }: { zones: readonly SavedZone[]; onDone: () => v
     return { area: startArea(fix && { lat: fix.coords.latitude, lon: fix.coords.longitude }, (await listActivities({ limit: 20 })).map((a) => a.preview)) };
   });
 
-  const circle = useMemo(() => {
-    if (!place) return null;
-    const h = hiddenCircle(place, radiusM, secret);
-    return ring(h, h.radiusM);
-  }, [place, radiusM, secret]);
+  const pick = (at: LatLon) => {
+    const tap = ++taps.current;
+    setProblem(null);
+    previewSpot(at).then(
+      (spot) => { if (tap === taps.current) setPicked({ place: at, spot }); },
+      (e: Error) => setProblem(`That did not work. Tap the place again. (${e.message})`),
+    );
+  };
+
+  const circle = useMemo(() => (picked ? ring(picked.spot.centre, radiusM) : null), [picked, radiusM]);
   const lines = useMemo(() => [
-    ...zones.map((z) => { const h = hiddenCircle(z, z.radiusM, secret); return { id: z.id, pieces: [ring(h, h.radiusM)], color: c.faint, width: 2 }; }),
+    ...zones.flatMap((z) => { const h = circles?.get(z.id); return h ? [{ id: z.id, pieces: [ring(h, h.radiusM)], color: c.faint, width: 2 }] : []; }),
     ...(circle ? [{ id: 'new', pieces: [circle], color: c.brand, width: 3 }] : []),
-  ], [zones, circle, secret, c]);
+  ], [zones, circles, circle, c]);
   const dots = useMemo(() => (place ? [{ id: 'place', ...place, radius: 7 }] : []), [place]);
 
   const save = async () => {
-    if (!place) return;
+    if (!picked) return;
     setBusy(true);
     try {
-      await addZone({ ...place, name: name.trim(), radiusM });
+      await keepSpot(picked.spot);
+      await addZone({ ...picked.place, name: name.trim(), radiusM });
       onDone();
     } catch (e) {
       setProblem(`The place was not saved. Try again. (${e instanceof Error ? e.message : String(e)})`);
@@ -117,11 +135,11 @@ function Adder({ zones, onDone }: { zones: readonly SavedZone[]; onDone: () => v
       <T>{place ? 'Everything inside the circle stays hidden. Tap again to move it.' : 'Move the map to the place, then tap it.'}</T>
       {start.loading ? <Loading /> : (
         <MapView label={place ? 'Map with your new private place' : 'Map. Tap a place to hide it.'} style={{ height: 320, borderRadius: radius.l }}
-          lines={lines} dots={dots} fit={circle ? boundsOf(circle) : start.data?.area ?? null} fitKey={circle ? String(radiusM) : ''} onPress={setPlace} />
+          lines={lines} dots={dots} fit={circle ? boundsOf(circle) : start.data?.area ?? null} fitKey={circle ? String(radiusM) : ''} onPress={pick} />
       )}
       <Field label="Name" value={name} onChangeText={setName} placeholder="Home" maxLength={40} hint="Only you see this name." />
       <Section title="How much to hide">
-        <Choice<number> label="Size of the hidden circle" value={radiusM} onChange={setRadius} options={SIZES.map((m) => ({ value: m, label: formatClimb(m, units) }))} />
+        <Choice<number> label="Size of the hidden circle" value={radiusM} onChange={setRadius} options={SIZES_M.map((m) => ({ value: m, label: formatClimb(m, units) }))} />
         <T v="small" tone="soft">Pick a larger circle where few people live. The circle reaches this far from its centre, in every direction.</T>
       </Section>
     </Screen>

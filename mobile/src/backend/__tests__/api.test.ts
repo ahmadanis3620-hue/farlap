@@ -6,9 +6,9 @@ import { fakeWebApi } from '../../../../supabase/tests/postgrest';
 import * as api from '../api';
 import * as safety from '../safety';
 
-const state = vi.hoisted(() => ({ me: null as string | null, fetch: null as typeof fetch | null, forgot: 0 }));
+const state = vi.hoisted(() => ({ me: null as string | null, fetch: null as typeof fetch | null, forgot: [] as string[] }));
 vi.mock('expo-sqlite/kv-store', () => ({ default: { getItem: async () => null, setItem: async () => undefined } }));
-vi.mock('../../db/sync', () => ({ forgetUploads: async () => { state.forgot++; } }));
+vi.mock('../../db/sync', () => ({ forgetUploads: async (account: string) => { state.forgot.push(account); } }));
 vi.mock('../client', () => {
   const supabase = createClient('http://localhost', 'key', { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: (...a) => state.fetch!(...a) } });
   Object.assign(supabase, { auth: {
@@ -149,6 +149,7 @@ describe('activities', () => {
     await api.removePosts([activityId]);
     expect(await api.getPost(id)).toMatchObject({ id });
     as('ana');
+    expect(await api.listMyLines()).toContainEqual(['_p~iF~ps|U_ulLnnqC']);
     await api.removePosts([activityId]);
     await api.removePosts([activityId, ...Array.from({ length: 60 }, () => crypto.randomUUID())]);
     expect(await problem(api.getPost(id))).toBe('unavailable');
@@ -162,7 +163,7 @@ describe('crews and quests', () => {
     expect(await api.getCrew(crew)).toMatchObject({ name: 'Canal crew', members: 1, myRole: 'owner', myStatus: 'accepted', sport: 'run' });
     await api.updateCrew(crew, { about: 'Slow and flat', sport: null });
     as('ben');
-    expect((await api.searchCrews('CANAL')).items).toMatchObject([{ id: crew, about: 'Slow and flat', sport: null, myStatus: null }]);
+    expect((await api.searchCrews('CANAL')).items).toMatchObject([{ id: crew, about: 'Slow and flat', sport: null, myStatus: null, owner: { id: ids.ana, handle: 'ana', name: 'Name ana' } }]);
     expect(await api.joinCrew(crew)).toBe('pending');
     expect(await api.joinCrew(crew)).toBe('pending');
     expect((await api.listCrewMembers(crew, 'accepted')).items).toEqual([]);
@@ -231,6 +232,13 @@ describe('trouble', () => {
     state.fetch = real;
   });
 
+  it('is refused when it contains a word from the list, and says so', async () => {
+    as('cat');
+    expect(await problem(share({ title: 'Fuck this hill' }))).toBe('words');
+    expect(await problem(api.updateProfile({ bio: 'kill yourself' }))).toBe('words');
+    expect(await problem(api.createCrew({ name: 'Wh0re crew', about: '', sport: null, isOpen: true }))).toBe('words');
+  });
+
   it('can be reported', async () => {
     as('cat');
     for (const r of api.REPORT_REASONS) {
@@ -243,7 +251,7 @@ describe('trouble', () => {
   it('ends for good when the account is deleted', async () => {
     as('cat');
     await api.deleteMyAccount();
-    expect([state.me, state.forgot]).toEqual([null, 1]);
+    expect([state.me, state.forgot]).toEqual([null, [ids.cat]]);
     expect(await b.owner('select 1 from auth.users where id = $1', [ids.cat])).toEqual([]);
   });
 });

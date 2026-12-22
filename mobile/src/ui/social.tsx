@@ -16,8 +16,9 @@ import { BRAND } from '../config/brand';
 import { formatClimb, formatDistance, formatDuration } from '../core/format';
 import { SPORT_INFO } from '../core/types';
 import { getActivity, updateActivity } from '../db/activities';
-import { bump, onChange } from '../db/changes';
+import { bump, onChange, useQuery } from '../db/changes';
 import { useSettings } from '../db/settings';
+import { answerOlder, countOlder, listRefused } from '../db/sync';
 import { followStep, initial, messageOf, newPager, plural, questAim, questState, sketch, START, type Pager, type PagerState } from '../features/social';
 import { dayText, speedFigure, timeText } from './ActivityCard';
 import { Button, Card, Empty, Field, Icon, IconButton, ListRow, Loading, Notice, Row, Screen, Stat, T, type IconName } from './kit';
@@ -227,7 +228,12 @@ export function AccountNotices({ me }: { me: Me }) {
   const [busy, act] = useAction();
   return (
     <>
-      {me.suspended ? <Notice kind="bad">Your account is suspended, so others cannot see what you shared and you cannot post. If you think this is a mistake, write to us. The address is on our terms page.</Notice> : null}
+      {me.suspended ? (
+        <>
+          <Notice kind="bad">Your account is suspended, so others cannot see what you shared and you cannot post. If you think this is a mistake, write to us.</Notice>
+          <Button title="Contact us" kind="quiet" icon="email-outline" onPress={() => openSite('terms', '#contact')} />
+        </>
+      ) : null}
       {me.termsAccepted ? null : (
         <Card>
           <T v="heading">The terms have changed</T>
@@ -240,8 +246,39 @@ export function AccountNotices({ me }: { me: Me }) {
   );
 }
 
-export function openSite(page: 'terms' | 'privacy' | 'delete-account'): void {
-  const url = `${BRAND.siteUrl}/${page}.html`;
+/** What needs an answer about sharing from this phone. Shows nothing when all is well. */
+export function SharingNotices() {
+  const { data } = useQuery('sharing', ['activity', 'social'], async () => ({ older: await countOlder(), refused: await listRefused() }));
+  const [busy, act] = useAction();
+  if (!data) return null;
+  const { older: n, refused } = data;
+  return (
+    <>
+      {n ? (
+        <Card>
+          <T v="heading">Share older activities too?</T>
+          <T>{`${plural(n, 'activity', 'activities')} on this phone ${n === 1 ? 'is' : 'are'} set to Followers or Everyone, from before you signed in to this account. ${n === 1 ? 'It is' : 'They are'} not online.`}</T>
+          <Button title="No, leave them" busy={busy} onPress={() => void act(() => answerOlder(false))} />
+          <Button title={n === 1 ? 'Share this activity' : `Share ${n.toLocaleString()} activities`} kind="quiet" busy={busy} onPress={() => void act(() => answerOlder(true))} />
+        </Card>
+      ) : null}
+      {refused.length ? (
+        <Card>
+          <T v="heading">Some words are not allowed</T>
+          <T>Others see these activities without your title and notes. Change the words to show them.</T>
+          {refused.slice(0, 3).map((a) => <ListRow key={a.id} icon="pencil-outline" title={a.title} onPress={() => router.push(`/activity/edit/${a.id}`)} />)}
+        </Card>
+      ) : null}
+    </>
+  );
+}
+
+/** For a Safety link that could not be ended because the server was not reached. */
+export const linkLeftOn = (until: number): string =>
+  `Your Safety link could not be ended, because your phone is offline. People who have it can see your last positions until ${timeText(until)}${new Date(until).toDateString() === new Date().toDateString() ? '' : ' tomorrow'}.`;
+
+export function openSite(page: 'terms' | 'privacy' | 'delete-account', part = ''): void {
+  const url = `${BRAND.siteUrl}/${page}.html${part}`;
   WebBrowser.openBrowserAsync(url).catch(() => Alert.alert('The page did not open', `You can type this address in a browser: ${url}`));
 }
 
@@ -386,7 +423,7 @@ function Sheet({ onClose, options = [], about, onBlocked }: MenuProps & { onClos
             </>
           ) : (
             <>
-              <Empty icon="check-circle-outline" title="Thank you, we got your report" body="We will look at it. Nobody is told that it came from you." />
+              <Empty icon="check-circle-outline" title="Thank you, we got your report" body="We will look at it. Nobody is told that it came from you. You can also write to us, under Settings, About." />
               {by ? <Button title={`Also block ${by.name}`} kind="quiet" icon="account-cancel-outline" onPress={askToBlock} /> : null}
               <Button title="Done" onPress={onClose} />
             </>

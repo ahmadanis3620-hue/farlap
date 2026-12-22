@@ -3,13 +3,15 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { at, rng, steady, T0 } from '../../core/__tests__/helpers';
 import { deriveActivity } from '../../core/activity';
-import { decodePolyline, distance } from '../../core/geo';
-import type { Activity, TrackPoint } from '../../core/types';
+import { decodePolyline, distance, distanceToPath, encodePolyline } from '../../core/geo';
+import type { Activity, LatLon, TrackPoint } from '../../core/types';
 import { deleteActivity, getActivity, insertActivity, updateActivity } from '../../db/activities';
-import { addZone, listZones } from '../../db/library';
+import { addZone, deleteZone, listZones } from '../../db/library';
 import { MIGRATIONS } from '../../db/schema';
 import { loadSettings, saveSettings } from '../../db/settings';
-import { areNotesPrivate, setNotesPrivate } from '../../db/sync';
+import {
+  answerOlder, areNotesPrivate, countOlder, countStricter, forgetUploads, isHeldBack, listRefused, setNotesPrivate, shareAfterAll, showMore,
+} from '../../db/sync';
 import type { Share } from '../api';
 import { BackendError } from '../errors';
 import { buildShare, syncNow } from '../share';
@@ -20,6 +22,8 @@ const server = vi.hoisted(() => ({
   /** Runs before each upload. May throw, or change things on the phone meanwhile. */
   onUpload: null as ((s: { activityId: string }) => unknown) | null,
   onRemove: null as (() => unknown) | null,
+  /** Lines from an earlier phone. */
+  lines: [] as string[][],
 }));
 vi.mock('../client', () => ({ supabase: {}, isSocialAvailable: () => true }));
 vi.mock('../request', async () => {
@@ -39,6 +43,7 @@ vi.mock('../api', () => ({
     await server.onRemove?.();
     for (const id of ids) server.posts.delete(`${server.account}/${id}`);
   },
+  listMyLines: async () => { server.calls++; return server.lines; },
 }));
 
 const phone = vi.hoisted(() => ({ db: null as unknown }));
@@ -55,10 +60,10 @@ function openPhone(): void {
     getAllAsync: async (sql: string, a: SQLInputValue[] = []) => db.prepare(sql).all(...a),
     getFirstAsync: async (sql: string, a: SQLInputValue[] = []) => db.prepare(sql).get(...a) ?? null,
     runAsync: async (sql: string, a: SQLInputValue[] = []) => db.prepare(sql).run(...a),
-    syncOf: (id: string) => (db.prepare('SELECT sync FROM activity WHERE id = ?').get(id) as { sync: string } | undefined)?.sync,
   };
 }
-const syncOf = (id: string) => (phone.db as { syncOf: (id: string) => string }).syncOf(id);
+const rows = <T>(sql: string, ...a: SQLInputValue[]) => (phone.db as { getAllAsync: (sql: string, a: SQLInputValue[]) => Promise<T[]> }).getAllAsync(sql, a);
+const syncOf = async (id: string, account = 'me') => (await rows<{ state: string }>('SELECT state FROM shared_copy WHERE activity_id = ? AND account = ?', id, account))[0]?.state;
 const post = (id: string, account = 'me') => server.posts.get(`${account}/${id}`) as Share | undefined;
 
 const track = steady(1200, 3, { hr: 150, ele: (i) => 100 + i / 10 }); // 3.6 km north, 20 minutes.
@@ -69,38 +74,45 @@ async function add(o: Partial<Activity> = {}, points: TrackPoint[] = track): Pro
   await insertActivity(a, points, []);
   return a;
 }
-const settings = { trimM: 200, secret: 'secret' };
+/** The start and the end of `track`, as spots.ts would give them to buildShare(). */
+const ends = [{ ...at(0, 60), radiusM: 200 }, { ...at(3600, 60), radiusM: 200 }];
+/** Metres from the start of `track` to the nearest thing that is online. */
+const nearest = (id: string, to: LatLon = track[0]!, account = 'me') => Math.min(...post(id, account)!.pieces.map((p) => distanceToPath(to, decodePolyline(p))));
 const activity = (o: Partial<Activity> = {}): Activity => ({ ...deriveActivity(track, { sport: 'run', source: 'recorded', now: T0, privacy: 'followers' }).activity, ...o });
 
 beforeEach(async () => {
-  Object.assign(server, { account: 'me', posts: new Map(), calls: 0, onUpload: null, onRemove: null });
+  Object.assign(server, { account: 'me', posts: new Map(), calls: 0, onUpload: null, onRemove: null, lines: [] });
   openPhone();
   await loadSettings();
+  // Signed in from the start. Activities from before that are a case of their own.
+  await syncNow();
+  server.calls = 0;
 });
 
 describe('buildShare', () => {
   it('contains the listed fields and nothing else', () => {
     const a = activity({ title: 'Along the river', notes: 'Nice', rpe: 7, load: 55, gearId: 'shoes', avgHr: 151, maxHr: 180, startedAt: T0 + 31_400, elapsedS: 1300.6 });
-    const s = buildShare(a, track, settings, [])!;
+    const s = buildShare(a, track, ends)!;
     expect(Object.keys(s).sort()).toEqual(['activityId', 'audience', 'climbM', 'distanceM', 'elapsedS', 'movingS', 'notes', 'pieces', 'sport', 'startedAt', 'title']);
-    expect(s).toMatchObject({ activityId: a.id, title: 'Along the river', notes: 'Nice', audience: 'followers', elapsedS: 1301, movingS: 1200, distanceM: 3600 });
+    expect(s).toMatchObject({ activityId: a.id, title: 'Along the river', notes: 'Nice', audience: 'followers' });
+    // Close to the real 3600 m, 20 minutes, and 120 m, but worked out from the visible part.
+    expect(s.distanceM).not.toBe(3600);
+    for (const [shared, real] of [[s.distanceM, 3600], [s.movingS, 1200], [s.climbM, 120]] as const) expect(Math.abs(shared / real - 1)).toBeLessThan(0.05);
     expect(s.startedAt).toBe(T0 + 60_000);
     expect(JSON.stringify(s)).not.toMatch(/151|180|shoes|"t"|hr|ele/);
   });
 
   it('is null for a private activity', () => {
-    expect(buildShare(activity({ privacy: 'private' }), track, settings, [])).toBeNull();
+    expect(buildShare(activity({ privacy: 'private' }), track, ends)).toBeNull();
   });
 
   it('hides the start, the end, and private places, and leaves gaps', () => {
     const zone = { ...at(1800), radiusM: 300 };
-    const { pieces } = buildShare(activity(), track, settings, [zone])!;
+    const { pieces } = buildShare(activity(), track, [...ends, zone])!;
     expect(pieces).toHaveLength(2);
     const lines = pieces.map(decodePolyline);
     for (const p of lines.flat()) {
-      expect(distance(p, track[0]!)).toBeGreaterThan(90);
-      expect(distance(p, track[track.length - 1]!)).toBeGreaterThan(90);
-      expect(distance(p, zone)).toBeGreaterThan(140);
+      for (const c of [...ends, zone]) expect(distance(p, c)).toBeGreaterThan(c.radiusM - 2);
       expect([p.lat, p.lon].every((v) => Math.abs(v * 1e5 - Math.round(v * 1e5)) < 1e-6)).toBe(true);
     }
     // A straight road needs only its two ends, so few exact positions are sent.
@@ -109,41 +121,42 @@ describe('buildShare', () => {
 
   it('does not connect the two sides of a pause', () => {
     const points = [...steady(600, 3), ...steady(600, 3, { fromM: 2500, fromS: 900, leg: 1 })];
-    expect(buildShare(activity(), points, { ...settings, trimM: 0 }, [])!.pieces).toHaveLength(2);
+    expect(buildShare(activity(), points, [])!.pieces).toHaveLength(2);
   });
 
   it('works without a map', () => {
-    expect(buildShare(activity(), [], settings, [])).toMatchObject({ pieces: [], distanceM: 3600 });
+    expect(buildShare(activity(), [], ends)).toMatchObject({ pieces: [], distanceM: 3600 });
     // Everything lies inside the hidden circles.
-    expect(buildShare(activity(), steady(20, 3), settings, [])!.pieces).toEqual([]);
+    expect(buildShare(activity(), steady(20, 3), ends)!.pieces).toEqual([]);
   });
 
   it('keeps private notes on the phone', () => {
     const a = { ...activity({ notes: 'My knee hurts' }), notesPrivate: true };
-    expect(JSON.stringify(buildShare(a, track, settings, []))).not.toContain('knee');
+    expect(JSON.stringify(buildShare(a, track, ends))).not.toContain('knee');
   });
 
   it('fits what the server accepts', () => {
-    const emoji = buildShare(activity({ title: '🏃'.repeat(200), notes: `a\0b${'x'.repeat(5000)}` }), [], settings, [])!;
+    const emoji = buildShare(activity({ title: '🏃'.repeat(200), notes: `a\0b${'x'.repeat(5000)}` }), [], ends)!;
     expect([...emoji.title]).toHaveLength(120);
     expect(emoji.title).not.toMatch(/[\ud800-\udfff]/u);
     expect(emoji.notes).toHaveLength(4000);
     expect(emoji.notes).not.toContain('\0');
-    expect(buildShare(activity({ title: '  ' }), [], settings, [])!.title).toBe('Run');
-    expect(buildShare(activity({ movingS: 700, elapsedS: 650, climbM: Number.NaN, distanceM: -5 }), [], settings, [])).toMatchObject({ movingS: 700, elapsedS: 700, climbM: 0, distanceM: 0 });
+    expect(buildShare(activity({ title: '  ' }), [], ends)!.title).toBe('Run');
+    expect(buildShare(activity({ movingS: 700, elapsedS: 650, climbM: Number.NaN, distanceM: -5 }), [], ends)).toMatchObject({ movingS: 700, elapsedS: 700, climbM: 0, distanceM: 0 });
     // Noise 60 m wide cannot be simplified at 5 m, so the line has to get coarser.
     const random = rng(1);
     const noisy: TrackPoint[] = Array.from({ length: 25_000 }, (_, i) => ({ t: T0 + i * 1000, leg: 0, ...at(i * 5, random() * 60) }));
-    const { pieces } = buildShare(activity(), noisy, settings, [])!;
+    const { pieces } = buildShare(activity(), noisy, [ends[0]!])!;
     expect(pieces.join('').length).toBeLessThanOrEqual(100_000);
     expect(pieces).toHaveLength(1);
     // Hundreds of short pieces: the longest are kept.
     const bits = Array.from({ length: 300 }, (_, i) => steady(i % 3 ? 4 : 40, 3, { fromM: i * 200, fromS: i * 100, leg: i })).flat();
-    expect(buildShare(activity(), bits, { ...settings, trimM: 0 }, [])!.pieces).toHaveLength(100);
+    expect(buildShare(activity(), bits, [])!.pieces).toHaveLength(100);
   });
 
-  it('refuses to run before the settings are loaded', () => {
-    expect(() => buildShare(activity(), track, { trimM: 200, secret: '' }, [])).toThrow();
+  it('does not send exact numbers after a line that is hidden completely now', () => {
+    const before = { distanceM: 555, movingS: 200, elapsedS: 210, climbM: 3 };
+    expect(buildShare(activity(), steady(20, 3), ends, before)).toMatchObject({ pieces: [], ...before });
   });
 });
 
@@ -151,7 +164,7 @@ describe('syncNow', () => {
   it('uploads what is shared, once', async () => {
     const [mine, shared] = [await add({ privacy: 'private' }), await add()];
     expect(await syncNow()).toEqual({ uploaded: 1, removed: 0, failed: 0, stopped: null });
-    expect([post(mine.id), syncOf(mine.id), syncOf(shared.id)]).toEqual([undefined, 'local', 'synced']);
+    expect([post(mine.id), await syncOf(mine.id), await syncOf(shared.id)]).toEqual([undefined, undefined, 'synced']);
     expect(post(shared.id)).toMatchObject({ audience: 'followers' });
     server.calls = 0;
     expect(await syncNow()).toEqual({ uploaded: 0, removed: 0, failed: 0, stopped: null });
@@ -167,14 +180,14 @@ describe('syncNow', () => {
     await deleteActivity(d.id);
     expect(await syncNow()).toEqual({ uploaded: 1, removed: 2, failed: 0, stopped: null });
     expect(post(a.id)).toMatchObject({ title: 'New title', audience: 'public' });
-    expect([post(c.id), post(d.id), syncOf(c.id)]).toEqual([undefined, undefined, 'local']);
+    expect([post(c.id), post(d.id), await syncOf(c.id)]).toEqual([undefined, undefined, undefined]);
     expect(await syncNow()).toMatchObject({ uploaded: 0, removed: 0 });
     await updateActivity(c.id, { privacy: 'followers' });
     await syncNow();
     expect(post(c.id)).toBeDefined();
   });
 
-  it('sends everything again when a private place or the trimming changes', async () => {
+  it('sends everything again when more is hidden', async () => {
     const a = await add();
     await syncNow();
     expect(post(a.id)!.pieces).toHaveLength(1);
@@ -198,10 +211,10 @@ describe('syncNow', () => {
       await updateActivity(a.id, { title: 'Edited meanwhile' });
     };
     await syncNow();
-    expect(syncOf(a.id)).toBe('dirty');
+    expect(await syncOf(a.id)).toBe('dirty');
     await syncNow();
     expect(post(a.id)!.title).toBe('Edited meanwhile');
-    expect(syncOf(a.id)).toBe('synced');
+    expect(await syncOf(a.id)).toBe('synced');
   });
 
   it('leaves no copy behind when an activity is deleted or made private while sending', async () => {
@@ -209,7 +222,7 @@ describe('syncNow', () => {
     server.onUpload = ({ activityId }) => (activityId === a.id ? deleteActivity(a.id) : updateActivity(c.id, { privacy: 'private' }));
     await syncNow();
     expect(server.posts.size).toBe(0);
-    expect(syncOf(c.id)).toBe('local');
+    expect(await syncOf(c.id)).toBeUndefined();
   });
 
   it('can be cut off at any moment and still ends up right', async () => {
@@ -245,24 +258,15 @@ describe('syncNow', () => {
     const [a, c] = [await add(), await add()];
     server.onUpload = ({ activityId }) => { if (activityId === c.id) throw new BackendError('invalid'); };
     expect(await syncNow()).toEqual({ uploaded: 1, removed: 0, failed: 1, stopped: null });
-    expect([syncOf(a.id), syncOf(c.id)]).toEqual(['synced', 'dirty']);
+    expect([await syncOf(a.id), await syncOf(c.id)]).toEqual(['synced', 'sending']);
     server.onUpload = () => { throw new BackendError('rate_limited'); };
     expect(await syncNow()).toMatchObject({ uploaded: 0, stopped: 'rate_limited' });
   });
 
-  it('does nothing without an account, and starts fresh with another one', async () => {
-    const a = await add();
+  it('does nothing without an account', async () => {
+    await add();
     server.account = null;
     expect(await syncNow()).toEqual({ uploaded: 0, removed: 0, failed: 0, stopped: 'signed_out' });
-    server.account = 'me';
-    await syncNow();
-    server.account = 'other';
-    await syncNow();
-    expect([post(a.id, 'me'), post(a.id, 'other')].every(Boolean)).toBe(true);
-    // Making it private now removes the copy of the account that is signed in.
-    await updateActivity(a.id, { privacy: 'private' });
-    await syncNow();
-    expect(post(a.id, 'other')).toBeUndefined();
   });
 
   it('remembers which notes stay private', async () => {
@@ -279,5 +283,190 @@ describe('syncNow', () => {
     await deleteActivity(a.id);
     await syncNow();
     expect(await areNotesPrivate(a.id)).toBe(false);
+  });
+});
+
+describe('two accounts on one phone', () => {
+  it('keeps the removals of one account until it comes back', async () => {
+    const [hide, drop, stay] = [await add(), await add(), await add()];
+    await syncNow();
+    server.account = null;
+    await updateActivity(hide.id, { privacy: 'private' });
+    await deleteActivity(drop.id);
+    server.account = 'ben';
+    expect(await syncNow()).toMatchObject({ uploaded: 0, removed: 0, stopped: null });
+    expect(server.posts.size).toBe(3);
+    server.account = 'me';
+    expect(await syncNow()).toMatchObject({ uploaded: 0, removed: 2 });
+    expect([...server.posts.keys()]).toEqual([`me/${stay.id}`]);
+  });
+
+  it('never uploads older activities to a new account, unless the person says so', async () => {
+    const [a, c] = [await add(), await add()];
+    await syncNow();
+    server.account = 'ben';
+    await syncNow();
+    expect([await countOlder(), await isHeldBack(a.id)]).toEqual([2, true]);
+    // What Ben shares from now on goes up as always.
+    const bens = await add();
+    expect(await syncNow()).toMatchObject({ uploaded: 1 });
+    expect(post(bens.id, 'ben')).toBeDefined();
+    // An edit is not a yes. A new choice of who can see it is.
+    await updateActivity(a.id, { title: 'Edited' });
+    expect(await syncNow()).toMatchObject({ uploaded: 0 });
+    await answerOlder(false);
+    expect([await countOlder(), await syncNow()]).toEqual([0, { uploaded: 0, removed: 0, failed: 0, stopped: null }]);
+    await updateActivity(a.id, { privacy: 'public' });
+    await syncNow();
+    expect(post(a.id, 'ben')).toMatchObject({ audience: 'public' });
+    await shareAfterAll(c.id);
+    await syncNow();
+    expect(post(c.id, 'ben')).toBeDefined();
+    // Both accounts are told when it goes.
+    await deleteActivity(c.id);
+    await syncNow();
+    expect([post(c.id, 'ben'), !!post(c.id)]).toEqual([undefined, true]);
+    server.account = 'me';
+    await syncNow();
+    expect(post(c.id)).toBeUndefined();
+    // Coming back is not a new account, and does not ask about activities it has shared itself.
+    expect(await isHeldBack(a.id)).toBe(false);
+  });
+
+  it('asks on the very first sign-in too, and shares all of them after a yes', async () => {
+    openPhone();
+    const [a, c] = [await add(), await add({ privacy: 'private' })];
+    expect(await syncNow()).toMatchObject({ uploaded: 0, stopped: null });
+    expect(await countOlder()).toBe(1);
+    await answerOlder(true);
+    expect(await syncNow()).toMatchObject({ uploaded: 1 });
+    expect([!!post(a.id), !!post(c.id)]).toEqual([true, false]);
+  });
+
+  it('forgets only the copies of a deleted account', async () => {
+    const a = await add();
+    await syncNow();
+    server.account = 'ben';
+    await syncNow();
+    const bens = await add();
+    await syncNow();
+    await forgetUploads('ben');
+    expect([await syncOf(bens.id, 'ben'), await syncOf(a.id)]).toEqual([undefined, 'synced']);
+    server.account = 'cy';
+    await syncNow();
+    expect([await countOlder(), server.posts.size]).toEqual([2, 2]);
+  });
+});
+
+describe('hiding less than before', () => {
+  it('changes nothing that is already online until the person says yes', async () => {
+    const old = await add();
+    await syncNow();
+    const before = post(old.id)!;
+    expect(nearest(old.id)).toBeGreaterThan(90);
+    await saveSettings({ trimM: 0 });
+    expect(await syncNow()).toMatchObject({ uploaded: 0 });
+    // Not even when it goes up again for another reason.
+    await updateActivity(old.id, { title: 'New title' });
+    expect(await syncNow()).toMatchObject({ uploaded: 1 });
+    expect(post(old.id)).toEqual({ ...before, title: 'New title' });
+    // New activities follow the setting.
+    const fresh = await add();
+    await syncNow();
+    expect(nearest(fresh.id)).toBeLessThan(2);
+    expect(post(fresh.id)!.distanceM).toBe(3600);
+
+    expect(await countStricter(0)).toBe(1);
+    await showMore(0);
+    await syncNow();
+    expect(nearest(old.id)).toBeLessThan(2);
+    expect(await countStricter(0)).toBe(0);
+  });
+
+  it('does the same for a private place that was deleted', async () => {
+    const [passes, elsewhere] = [await add(), await add({}, steady(1200, 3, { fromM: 50_000 }))];
+    await addZone({ name: 'Work', ...at(1800), radiusM: 400 });
+    await syncNow();
+    expect(nearest(passes.id, at(1800))).toBeGreaterThan(290);
+    await deleteZone((await listZones())[0]!.id);
+    expect(await syncNow()).toMatchObject({ uploaded: 0 });
+    // Only the activity that came near it counts.
+    expect(await countStricter(200)).toBe(1);
+    await updateActivity(passes.id, { title: 'Again' });
+    await updateActivity(elsewhere.id, { title: 'Again' });
+    await syncNow();
+    expect(nearest(passes.id, at(1800))).toBeGreaterThan(290);
+    await showMore(200);
+    await syncNow();
+    expect(nearest(passes.id, at(1800))).toBeLessThan(2);
+    expect(nearest(passes.id)).toBeGreaterThan(90);
+  });
+
+  it('goes back up by itself when more is hidden again', async () => {
+    const a = await add();
+    await syncNow();
+    await saveSettings({ trimM: 800 });
+    expect(await syncNow()).toMatchObject({ uploaded: 1 });
+    expect(nearest(a.id)).toBeGreaterThan(690);
+    await saveSettings({ trimM: 400 });
+    expect(await syncNow()).toMatchObject({ uploaded: 0 });
+    expect(await countStricter(400)).toBe(1);
+    expect(await countStricter(800)).toBe(0);
+  });
+});
+
+describe('one circle for one place', () => {
+  const spots = () => rows<{ lat: number; lon: number; centre_lat: number; centre_lon: number }>('SELECT * FROM hidden_spot');
+
+  it('keeps its middle for every start, for a private place, and when the size changes', async () => {
+    const random = rng(4);
+    const go = (o: number) => steady(900, 3).map((p) => ({ ...p, ...at(((p.lat - 51.5) * 111_195) + o, (random() - 0.5) * 12) }));
+    for (let i = 0; i < 10; i++) await add({}, go(random() * 20 - 10));
+    await syncNow();
+    const first = await spots();
+    // One for the start and one for the end.
+    expect(first).toHaveLength(2);
+    await saveSettings({ trimM: 400 });
+    await addZone({ name: 'Home', ...at(8, -6), radiusM: 800 });
+    for (let i = 0; i < 10; i++) await add({}, go(random() * 20 - 10));
+    await syncNow();
+    expect(await spots()).toEqual(first);
+    // The edge moved out around the same middle.
+    const start = first.map((s) => ({ lat: s.centre_lat, lon: s.centre_lon })).sort((a, b) => a.lat - b.lat)[0]!;
+    for (const s of server.posts.values()) expect(Math.min(...(s as Share).pieces.flatMap(decodePolyline).map((p) => distance(p, start)))).toBeGreaterThan(798);
+  });
+
+  it('is found again on a new phone from what is online', async () => {
+    const old = at(50, -50);
+    // Three runs from the old phone, in three directions, cut at 200 m around the old middle.
+    server.lines = [[1, 0], [0, 1], [-0.7, -0.7]].map(([n, e]) => [encodePolyline([at(50 + 203 * n!, -50 + 203 * e!), at(50 + 900 * n!, -50 + 900 * e!)])]);
+    openPhone();
+    await syncNow();
+    const a = await add();
+    await syncNow();
+    const [start] = (await spots()).sort((x, y) => x.lat - y.lat);
+    expect(distance({ lat: start!.centre_lat, lon: start!.centre_lon }, old)).toBeLessThan(12);
+    expect(nearest(a.id, old)).toBeGreaterThan(188);
+    // Asked for once only.
+    server.calls = 0;
+    await syncNow();
+    expect(server.calls).toBe(0);
+  });
+});
+
+describe('words that the server does not accept', () => {
+  it('do not stop an activity from being hidden better, and are named on the phone', async () => {
+    const a = await add({ title: 'Fine' });
+    await syncNow();
+    await updateActivity(a.id, { title: 'Rude', notes: 'Rude too', privacy: 'public' });
+    server.onUpload = (s) => { if (/rude/i.test(JSON.stringify(s))) throw new BackendError('words'); };
+    expect(await syncNow()).toMatchObject({ uploaded: 1, failed: 0 });
+    expect(post(a.id)).toMatchObject({ title: 'Run', notes: '', audience: 'public' });
+    expect(await listRefused()).toEqual([{ id: a.id, title: 'Rude' }]);
+    expect((await getActivity(a.id))!.title).toBe('Rude');
+    await updateActivity(a.id, { title: 'Fine again', notes: '' });
+    await syncNow();
+    expect(post(a.id)!.title).toBe('Fine again');
+    expect(await listRefused()).toEqual([]);
   });
 });

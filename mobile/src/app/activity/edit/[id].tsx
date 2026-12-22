@@ -5,55 +5,36 @@ import { Alert, View, type GestureResponderEvent } from 'react-native';
 import { defaultTitle, formatDistance, formatDuration } from '../../../core/format';
 import { boundsOf } from '../../../core/geo';
 import { buildTrack } from '../../../core/stats';
-import type { Activity, Privacy, Sport, TrackPoint, Units } from '../../../core/types';
+import type { Activity, Sport, TrackPoint, Units } from '../../../core/types';
 import { getActivity, getTrack } from '../../../db/activities';
 import { useQuery } from '../../../db/changes';
 import { listPhotos, type Photo } from '../../../db/library';
 import { useSettings } from '../../../db/settings';
-import { areNotesPrivate, setNotesPrivate } from '../../../db/sync';
+import { areNotesPrivate, isHeldBack, setNotesPrivate, shareAfterAll } from '../../../db/sync';
 import { legPieces, manualText, readManual, saveEdit, stepIndex, type ManualErrors } from '../../../features/editing';
 import { photoUri, pickPhotos, removePhoto } from '../../../features/photos';
 import { SPORT_OPTIONS } from '../../../ui/ActivityCard';
-import { Button, Card, Choice, Empty, Field, IconButton, Loading, Notice, Row, Screen, Section, SwitchRow, T, type IconName } from '../../../ui/kit';
+import { Button, Card, Choice, Empty, Field, IconButton, Loading, Notice, Row, Screen, Section, T } from '../../../ui/kit';
 import { MapView } from '../../../ui/MapView';
+import { notesHint, PRIVACY, SharePicker } from '../../../ui/share';
 import { radius, space, useTheme } from '../../../ui/theme';
 import { EffortPicker, GearPicker, ManualFields } from '../new';
 
-export const PRIVACY: { value: Privacy; label: string; icon: IconName; detail: string }[] = [
-  { value: 'private', label: 'Only you', icon: 'lock-outline', detail: 'Private. It stays on this phone.' },
-  { value: 'followers', label: 'Followers', icon: 'account-multiple-outline', detail: 'People who follow you can see it. This needs an account.' },
-  { value: 'public', label: 'Everyone', icon: 'earth', detail: 'Everyone who is signed in to Farlap can see it. This needs an account.' },
-];
+// The screens for saving and showing an activity take these from here.
+export { PRIVACY, SharePicker };
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** Who can see an activity, and whether its notes go along. Also used when a recording is saved. */
-export function SharePicker({ privacy, onPrivacy, notesPrivate, onNotesPrivate }: {
-  privacy: Privacy; onPrivacy: (p: Privacy) => void; notesPrivate: boolean; onNotesPrivate: (on: boolean) => void;
-}) {
-  return (
-    <Section title="Who can see it">
-      <Choice label="Who can see it" options={PRIVACY} value={privacy} onChange={onPrivacy} />
-      <T v="small" tone="soft">{PRIVACY.find((p) => p.value === privacy)!.detail}</T>
-      {privacy === 'private' ? null : (
-        <Card>
-          <SwitchRow title="Keep notes on this phone" detail="The title, sport, route, and numbers are still shared." value={notesPrivate} onChange={onNotesPrivate} />
-        </Card>
-      )}
-    </Section>
-  );
-}
 
 export default function EditActivity() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, error } = useQuery(`edit:${id}`, ['activity'], async () => {
-    const [activity, track, notesPrivate] = await Promise.all([getActivity(id), getTrack(id), areNotesPrivate(id)]);
-    return { activity, points: track.points, notesPrivate };
+    const [activity, track, notesPrivate, heldBack] = await Promise.all([getActivity(id), getTrack(id), areNotesPrivate(id), isHeldBack(id)]);
+    return { activity, points: track.points, notesPrivate, heldBack };
   });
   return (
     <>
       <Stack.Screen options={{ title: 'Edit activity' }} />
-      {data?.activity ? <EditForm key={id} activity={data.activity} points={data.points} hadNotesPrivate={data.notesPrivate} /> : (
+      {data?.activity ? <EditForm key={id} activity={data.activity} points={data.points} hadNotesPrivate={data.notesPrivate} heldBack={data.heldBack} /> : (
         <Screen>
           {error ? <Notice kind="bad">{`This activity could not be read. Go back and try again. (${message(error)})`}</Notice>
             : !data ? <Loading />
@@ -67,7 +48,7 @@ export default function EditActivity() {
   );
 }
 
-function EditForm({ activity: a, points, hadNotesPrivate }: { activity: Activity; points: TrackPoint[]; hadNotesPrivate: boolean }) {
+function EditForm({ activity: a, points, hadNotesPrivate, heldBack }: { activity: Activity; points: TrackPoint[]; hadNotesPrivate: boolean; heldBack: boolean }) {
   const units = useSettings((s) => s.units);
   const [start] = useState(() => ({
     // The default title shows as a placeholder, so it follows a change of sport.
@@ -154,11 +135,28 @@ function EditForm({ activity: a, points, hadNotesPrivate }: { activity: Activity
       )}
       <EffortPicker value={rpe} onChange={setRpe} />
       <GearPicker value={gearId} onChange={setGearId} />
-      <Field label="Notes" value={notes} onChangeText={setNotes} multiline maxLength={4000} />
+      <Field label="Notes" value={notes} onChangeText={setNotes} multiline maxLength={4000} hint={notesHint(privacy, notesPrivate)} />
       <Photos activityId={a.id} />
+      {heldBack && a.privacy !== 'private' ? <HeldBack id={a.id} /> : null}
       <SharePicker privacy={privacy} onPrivacy={setPrivacy} notesPrivate={notesPrivate} onNotesPrivate={setNotesOn} />
       {points.length >= 20 ? <Crop points={points} sport={a.sport} units={units} range={range} onRange={setRange} /> : null}
     </Screen>
+  );
+}
+
+/** It is older than the account, and the person has not said yet that it should go online. */
+function HeldBack({ id }: { id: string }) {
+  const [busy, setBusy] = useState(false);
+  const share = async () => {
+    setBusy(true);
+    await shareAfterAll(id).catch((e: unknown) => Alert.alert('Not shared', `Try again. (${message(e)})`));
+    setBusy(false);
+  };
+  return (
+    <Card>
+      <T>This activity was on your phone before you signed in, so it is not online yet.</T>
+      <Button title="Share it now" kind="quiet" busy={busy} onPress={() => void share()} />
+    </Card>
   );
 }
 

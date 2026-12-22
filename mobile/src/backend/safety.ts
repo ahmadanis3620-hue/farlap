@@ -9,7 +9,7 @@ import { BRAND } from '../config/brand';
 import type { LatLon, Sport } from '../core/types';
 import { supabase } from './client';
 import { toBackendError } from './errors';
-import { request } from './request';
+import { myId, request } from './request';
 import { newOutbox, PUSH_EVERY_MS, type SafetyPoint } from './outbox';
 
 export const MAX_HOURS = 24;
@@ -28,8 +28,11 @@ interface SafetyState {
 }
 export const useSafetyLink = create<SafetyState>(() => ({ link: null, problem: null }));
 
-/** What survives a restart. `ending` holds links that the server has not been told to end yet. */
-interface Saved { link: SafetyLink | null; ending: { id: string; expiresAt: number }[] }
+/**
+ * What survives a restart. `ending` holds links that the server has not been told
+ * to end yet. `by` is the account that started the link, because no other can end it.
+ */
+interface Saved { link: SafetyLink | null; by?: string; ending: { id: string; by?: string; expiresAt: number }[] }
 const KEY = 'farlap.safety';
 let saved: Saved = { link: null, ending: [] };
 let loading: Promise<void> | null = null;
@@ -68,6 +71,7 @@ export function restore(): Promise<void> {
 /** Creates a link that ends by itself. One link exists at a time, so an older one stops working. */
 export async function start(sport: Sport, hours = 6): Promise<SafetyLink> {
   await restore();
+  const by = await myId();
   const [row] = await request<{ id: string; token: string; expires_at: string }[]>((db) => db.rpc('safety_start', { p_sport: sport, p_hours: Math.min(hours, MAX_HOURS) }));
   const link: SafetyLink = {
     id: row!.id, sport, expiresAt: Date.parse(row!.expires_at),
@@ -75,8 +79,8 @@ export async function start(sport: Sport, hours = 6): Promise<SafetyLink> {
     url: `${BRAND.siteUrl}/live.html#${row!.token}`,
   };
   outbox.clear();
-  // The server ended all older links itself.
-  await save({ link, ending: [] });
+  // The server ended all older links of this account itself.
+  await save({ link, by, ending: saved.ending.filter((s) => s.by !== by) });
   useSafetyLink.setState({ link, problem: null });
   return link;
 }
@@ -108,29 +112,40 @@ export async function stop(): Promise<boolean> {
 }
 
 async function end(tellServer: boolean): Promise<void> {
-  const { link, ending } = saved;
+  const { link, by, ending } = saved;
   outbox.clear();
   useSafetyLink.setState({ link: null, problem: null });
-  if (link) await save({ link: null, ending: tellServer ? [...ending, { id: link.id, expiresAt: link.expiresAt }] : ending });
+  if (link) await save({ link: null, ending: tellServer ? [...ending, { id: link.id, by, expiresAt: link.expiresAt }] : ending });
 }
 
-/** Tells the server about links that ended while offline. Returns false if some are left. */
+/** Tells the server about links that ended while offline. Returns false if some of this account are left. */
 export async function finishStops(): Promise<boolean> {
   await restore();
+  const me = await myId().catch(() => null);
   for (const s of saved.ending) {
-    try {
-      if (s.expiresAt > Date.now()) await request((db) => db.rpc('safety_stop', { p_link: s.id }));
-    } catch {
-      return false;
+    if (s.expiresAt > Date.now()) {
+      if (me && s.by && s.by !== me) continue;
+      try {
+        await request((db) => db.rpc('safety_stop', { p_link: s.id }));
+      } catch {
+        return false;
+      }
     }
     await save({ ...saved, ending: saved.ending.filter((x) => x.id !== s.id) });
   }
   return true;
 }
 
-/** After the account is deleted the server has nothing left to end. */
-export async function forget(): Promise<void> {
+/** Until when a page can still show old positions, because the server was not reached. Null when there is none. */
+export async function visibleUntil(): Promise<number | null> {
+  await restore();
+  const last = Math.max(0, ...saved.ending.map((s) => s.expiresAt));
+  return last > Date.now() ? last : null;
+}
+
+/** After the account is deleted the server has nothing of it left to end. */
+export async function forget(account: string): Promise<void> {
   await restore();
   await end(false);
-  await save({ link: null, ending: [] });
+  await save({ link: null, ending: saved.ending.filter((s) => s.by && s.by !== account) });
 }

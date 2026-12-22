@@ -29,7 +29,7 @@
     <p><b>The short version</b></p>
     <ul>
       <li>Your activities are stored on your phone. Without an account, we receive none of them.</li>
-      <li>If you make an account, we get only what you choose to share. The parts near your start, your end, and your private places are removed on your phone first.</li>
+      <li>If you make an account, we get only what you choose to share. The parts near your start, your end, and your private places are removed on your phone first, and the exact distance and time stay on your phone with them.</li>
       <li>No ads, no tracking, no analytics. We do not sell your data or share it for advertising.</li>
       <li>You can delete your account, and everything in it, at any time.</li>
     </ul>
@@ -67,10 +67,10 @@
       <tr><td>Activities you share</td><td>To show them</td><td>Your followers, or everyone who is signed in. You choose for each activity</td></tr>
       <tr><td>Comments and Cheers</td><td>To show them</td><td>Whoever can see the activity</td></tr>
       <tr><td>Crews and Quests you create</td><td>So that others can join</td><td>Crews: everyone who is signed in. Quests: the Crew’s members, or your followers, or everyone if your profile is open</td></tr>
-      <tr><td>Crews you belong to</td><td>To run the Crew</td><td>The Crew’s members</td></tr>
+      <tr><td>Crews you belong to</td><td>To run the Crew</td><td>The Crew’s members. If you run a Crew, everyone who is signed in sees that, so that anyone can report or block you</td></tr>
       <tr><td>Quests you join, and your total in them</td><td>To show how everyone is doing</td><td>The Quest’s members</td></tr>
       <tr><td>People you block</td><td>To keep you apart</td><td>Only you</td></tr>
-      <tr><td>Reports you send</td><td>To act on abuse</td><td>Only us</td></tr>
+      <tr><td>Reports you send, with a copy of the words you report</td><td>To act on abuse</td><td>Only us</td></tr>
       <tr><td>When you accepted the terms</td><td>To have a record of it</td><td>Only you and us</td></tr>
       <tr><td>How many times you posted, commented, and so on in the past hours</td><td>To stop spam</td><td>Only us</td></tr>
     </tbody>
@@ -79,17 +79,30 @@
   <h3 id="sharing">What is uploaded when you share an activity</h3>
   <p>New activities are private unless you change that in the settings. A private activity is never uploaded. When you set an activity to “Followers” or “Everyone”, your phone sends:</p>
   <ul>
-    <li>the sport, title, and notes. You can keep the notes of an activity on your phone</li>
+    <li>the sport, the title, and your notes. Whoever can see the activity can read them. To keep the notes of an activity to yourself, turn on “Keep notes on this phone”. It is off at first</li>
     <li>the start time, rounded to the minute</li>
-    <li>the total time, moving time, distance, and climb</li>
     <li>a simplified line of your route, if part of it may be shown</li>
+    <li>the total time, moving time, distance, and climb. If part of the route is hidden, these are estimates, as explained below</li>
   </ul>
-  <p>Before the line leaves your phone, the app cuts out everything near your start and end, and everything near places you marked as private. The hidden circles are shifted, so that their centre does not give the place away. You can change the distance in the settings. If you set it to zero, the start and end are shown.</p>
-  <p>The app does not upload heart rate, cadence, power, speed at each point, altitude at each point, effort, Load, gear, photos, exact times, or your private places.</p>
+  <p>If you sign in on a phone that already has activities set to “Followers” or “Everyone”, the app asks before it uploads them. The answer is no unless you say yes.</p>
+
+  <h3 id="hidden">How the start, the end, and private places are hidden</h3>
+  <ul>
+    <li>Before the line leaves your phone, the app cuts out everything inside a circle around your start, your end, and each place you marked as private. You choose the size: 200, 400, or 800 metres. If you turn this off for the start and end, they are shown.</li>
+    <li>The middle of a circle is not the place itself. It lies 40 to 100 metres away, in a random direction that is worked out once and stays on your phone. Places close to each other share one circle, so several activities from the same place do not give away more than one.</li>
+    <li>The exact distance, time, and climb would show how long the hidden part is. So others see numbers worked out from the visible part, with a fixed estimate for each hidden part. They are often a few hundred metres off. Your own phone keeps the exact numbers. If nothing of the route is shown and you started and stopped in the same place, the exact numbers are shared, because there is no line to compare them with.</li>
+    <li>If you hide more, your phone also updates the activities you already shared, the next time it is online. If you hide less, those stay as they are, unless you say yes when the app asks.</li>
+  </ul>
+  <p>What this does not do: someone who looks at the gaps in several of your activities can work out the middle of the circle, and so knows that the place is somewhere within about 100 metres of it. Where few houses stand, that can be enough, also with a larger circle. If that worries you, share fewer activities from there, or start and stop somewhere else.</p>
+  <p>The app does not upload heart rate, cadence, power, speed at each point, altitude at each point, effort, Load, gear, photos, exact times, or your private places. For an activity you share, the server keeps the day it was uploaded, but not the time.</p>
   <p>No method hides everything. Someone who knows you may still recognise where you live from what is left, or from your title and notes. Share only what you are comfortable with.</p>
 
   <h3 id="quests">Quests</h3>
-  <p>When you join a Quest, its members see your total for the Quest’s period. The total includes activities that you share with followers only, but does not show the activities themselves. Leave the Quest to remove your total.</p>
+  <p>When you join a Quest, its members see your total for the Quest’s period. The total includes activities that you share with followers only, but does not show the activities themselves. It adds up the same estimates that others see, so it can differ a little from the total on your phone. Leave the Quest to remove your total.</p>
+
+  <h3 id="moderation">Words and reports</h3>
+  <p>Our server compares names, titles, notes, comments, Crews, and Quests with a list of words that are not allowed, and refuses those that contain one. This is a simple comparison on our own server. No other company receives your text for it, and we keep no record of refused text.</p>
+  <p>When several different people report the same activity, comment, Crew, or Quest, it is hidden until we have looked at it. You can ask us to look again.</p>
 
   <h3 id="safety-link">Safety links</h3>
   <p>A Safety link shows your live position on a web page while you are out. You start it yourself for each activity. It works differently from sharing an activity, so that people can find you:</p>
@@ -97,7 +110,7 @@
     <li>It shows your <b>exact</b> positions, including near your home.</li>
     <li>Anyone who has the link can open it, without an account. They see your name, the sport, when you were last heard from, and where you have been since you started it.</li>
     <li>It ends when you stop it, or by itself after the time you choose, which is 24 hours at most. The positions are deleted from our server at that moment when you stop it, and within about 10 minutes when the time runs out.</li>
-    <li>If your phone is offline when you stop it, the page keeps showing the last positions until your phone is online again or the time runs out.</li>
+    <li>If your phone is offline when you stop it, the page keeps showing the last positions until your phone is online again or the time runs out. The same goes for signing out, and for deleting everything on the phone. The app then tells you until when.</li>
   </ul>
 
   <h2 id="others">Who works with the data</h2>

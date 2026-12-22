@@ -117,9 +117,10 @@ export async function updateProfile(p: { handle?: string; name?: string; bio?: s
  * joined first. A crew with no other members is deleted.
  */
 export async function deleteMyAccount(): Promise<void> {
+  const me = await myId();
   await request((db) => db.rpc('delete_my_account'));
-  await forgetSafetyLink();
-  await forgetUploads();
+  await forgetSafetyLink(me);
+  await forgetUploads(me);
   await supabase?.auth.signOut({ scope: 'local' });
 }
 
@@ -295,6 +296,13 @@ export const sharePost = (s: Share): Promise<string> => request<string>((db) => 
   p_elapsed_s: s.elapsedS, p_moving_s: s.movingS, p_distance_m: s.distanceM, p_climb_m: s.climbM, p_audience: s.audience, p_pieces: s.pieces,
 }));
 
+/** The lines of your newest shared activities, as anyone who may see them gets them. Used by syncNow() on a new phone. */
+export async function listMyLines(): Promise<string[][]> {
+  const me = await myId();
+  const rows = await request<{ pieces: string[] }[]>((db) => db.from('post').select('pieces').eq('author_id', me).order('started_at', { ascending: false }).limit(100));
+  return rows.map((r) => r.pieces);
+}
+
 /** Used by syncNow(). Fine to repeat. */
 export async function removePosts(activityIds: readonly string[]): Promise<void> {
   // Ids travel in the address, which has a length limit.
@@ -360,16 +368,19 @@ export interface CrewCard {
   isOpen: boolean;
   createdAt: number;
   members: number;
+  /** Everyone can see who runs a Crew, so that anyone can block them. Null when they cannot be shown. */
+  owner: Person | null;
   myRole: CrewRole | null;
   /** 'pending' means you asked to join. Null means you are not in it. */
   myStatus: Status | null;
 }
 interface CrewRow {
   id: string; name: string; about: string; sport: Sport | null; is_open: boolean; created_at: string; members: number;
-  my_role: CrewRole | null; my_status: Status | null;
+  my_role: CrewRole | null; my_status: Status | null; owner_id: string | null; handle: string | null; display_name: string | null;
 }
 const toCrew = (r: CrewRow): CrewCard => ({
   id: r.id, name: r.name, about: r.about, sport: r.sport, isOpen: r.is_open, createdAt: Date.parse(r.created_at), members: r.members,
+  owner: r.owner_id && r.handle && r.display_name ? { id: r.owner_id, handle: r.handle, name: r.display_name } : null,
   myRole: r.my_role, myStatus: r.my_status,
 });
 
@@ -448,7 +459,7 @@ export async function setCrewRole(crewId: string, personId: string, role: CrewRo
 // ---------------------------------------------------------------- Quests
 
 /** Show this wherever someone joins a quest and above its results. */
-export const QUEST_NOTE = 'Only shared activities count. Everyone in the quest sees your total, including activities you share with followers only. Private activities stay on your phone and do not count.';
+export const QUEST_NOTE = 'Only shared activities count, and hidden parts of a route count as an estimate. Everyone in the Quest sees your total, including activities you share with followers only. Private activities stay on your phone and do not count.';
 
 export interface QuestCard {
   id: string;

@@ -3,15 +3,18 @@ import { useEffect, useState } from 'react';
 import { useSession } from '../backend/auth';
 import { formatClimb } from '../core/format';
 import type { Privacy, Units } from '../core/types';
-import { useQuery } from '../db/changes';
+import { bump, useQuery } from '../db/changes';
 import { listZones } from '../db/library';
 import { saveSettings, useSettings, type Settings } from '../db/settings';
 import { exportEverything } from '../features/exporting';
-import { countEverything, wipeEverything } from '../features/wipe';
+import { SIZES_M } from '../db/spots';
+import { countEverything, LinkStillVisible, wipeEverything } from '../features/wipe';
 import { useRecorder } from '../recording/recorder';
 import { Button, Card, Choice, Field, ListRow, Notice, Row, Screen, Section, SwitchRow, T } from '../ui/kit';
+import { askToShowMore } from '../ui/share';
+import { linkLeftOn } from '../ui/social';
 
-const TRIMS = [0, 200, 400, 800];
+const TRIMS = [0, ...SIZES_M];
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function SettingsScreen() {
@@ -23,6 +26,18 @@ export default function SettingsScreen() {
   const save = (patch: Partial<Settings>) => {
     setProblem(null);
     saveSettings(patch).catch((e: unknown) => setProblem(`This setting may be lost when you close the app. Free up some space on the phone, then change it again. (${message(e)})`));
+  };
+
+  const hideEnds = async (trimM: number) => {
+    setProblem(null);
+    try {
+      await saveSettings({ trimM });
+      // Hiding more also applies to what is already online.
+      bump('zone');
+      await askToShowMore();
+    } catch (e) {
+      setProblem(`This setting may be lost when you close the app. Free up some space on the phone, then change it again. (${message(e)})`);
+    }
   };
 
   return (
@@ -54,12 +69,13 @@ export default function SettingsScreen() {
         <Card>
           <T>Who can see new activities</T>
           <Choice<Privacy> label="Who can see new activities" value={s.defaultPrivacy} onChange={(defaultPrivacy) => save({ defaultPrivacy })}
-            options={[{ value: 'private', label: 'Only me' }, { value: 'followers', label: 'Followers' }, { value: 'public', label: 'Everyone' }]} />
+            options={[{ value: 'private', label: 'Only you' }, { value: 'followers', label: 'Followers' }, { value: 'public', label: 'Everyone' }]} />
           <T v="small" tone="soft">You can change this for each activity. Without an account, everything stays on this phone.</T>
           <T>Hide the start and end</T>
-          <Choice<number> label="Hide the start and end" value={s.trimM} onChange={(trimM) => save({ trimM })}
+          <Choice<number> label="Hide the start and end" value={s.trimM} onChange={(trimM) => void hideEnds(trimM)}
             options={TRIMS.map((m) => ({ value: m, label: m ? formatClimb(m, s.units) : 'Off' }))} />
-          <T v="small" tone="soft">The first and last part of a shared route are removed on this phone, so nobody sees where you set off or stopped.</T>
+          <T v="small" tone="soft">The first and last part of a shared route are removed on this phone, so nobody sees where you set off or stopped. Others then see a slightly different distance, time, and climb, because the exact numbers would give away the hidden part.</T>
+          <T v="small" tone="soft">Hiding more also applies to activities you already shared. Before those show more, we ask you.</T>
           <ListRow icon="shield-home-outline" title="Private places" detail={zones?.length ? (zones.length === 1 ? '1 place' : `${zones.length} places`) : 'Hide routes near home or work'}
             onPress={() => router.push('/private-places' as Href)} />
         </Card>
@@ -174,6 +190,8 @@ function ConfirmDelete({ onCancel }: { onCancel: () => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [list, setList] = useState<string | null>(null);
+  /** Until when a Safety link stays visible that could not be ended. */
+  const [until, setUntil] = useState<number | null>(null);
   useEffect(() => {
     const some = (n: number, one: string, many: string) => (n ? [`${n.toLocaleString()} ${n === 1 ? one : many}`] : []);
     countEverything().then((h) => setList([
@@ -185,12 +203,13 @@ function ConfirmDelete({ onCancel }: { onCancel: () => void }) {
     setBusy(true);
     setProblem(null);
     try {
-      await wipeEverything();
+      await wipeEverything({ leaveLink: until != null });
       // The tabs below lead a fresh start to the welcome screen by themselves.
       if (router.canDismiss()) router.dismissAll();
       else router.replace('/welcome');
     } catch (e) {
-      setProblem(message(e));
+      if (e instanceof LinkStillVisible) setUntil(e.until);
+      else setProblem(message(e));
       setBusy(false);
     }
   };
@@ -203,9 +222,10 @@ function ConfirmDelete({ onCancel }: { onCancel: () => void }) {
       <T v="small" tone="soft">Export everything first if you want a copy. Activities you shared stay online until you delete them or your account.</T>
       <Field label={`Type ${WORD} to confirm`} value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false} autoComplete="off" />
       {problem ? <Notice kind="bad">{problem}</Notice> : null}
+      {until ? <Notice kind="warn">{`Nothing is deleted yet. ${linkLeftOn(until)} You can go online first, or delete everything now.`}</Notice> : null}
       <Row>
         <Button title="Keep my data" kind="quiet" disabled={busy} onPress={onCancel} style={{ flex: 1 }} />
-        <Button title="Delete it all" kind="danger" busy={busy} disabled={typed.trim().toUpperCase() !== WORD} onPress={() => void wipe()} style={{ flex: 1 }} />
+        <Button title={until ? 'Delete anyway' : 'Delete it all'} kind="danger" busy={busy} disabled={typed.trim().toUpperCase() !== WORD} onPress={() => void wipe()} style={{ flex: 1 }} />
       </Row>
     </Card>
   );

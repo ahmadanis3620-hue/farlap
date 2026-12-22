@@ -11,6 +11,7 @@ const MESSAGES = {
   unavailable: 'This is not available to you. It may have been removed.',
   handle_taken: 'Someone already uses that handle. Try another one.',
   invalid: 'Something in there is not allowed. Check it and try again.',
+  words: 'Some of those words are not allowed here. Change them and try again.',
   wrong_code: 'That code is wrong or has expired. Check it, or ask for a new one.',
   bad_email: 'That email address does not work. Check it and try again.',
   unknown: 'Something went wrong on our side. Try again in a few minutes.',
@@ -51,6 +52,8 @@ export function problemOf(error: unknown, httpStatus?: number): BackendProblem {
   if (code === '23505' && text.includes('profile_handle_key')) return 'handle_taken';
   // 42501: a grant or policy said no. 23503: it points at something that is gone.
   if (['42501', '23503', 'PT403', 'PT404', 'PGRST116'].includes(code)) return 'unavailable';
+  // private.check_words() in the database.
+  if (code === 'PT400' && e.message === 'words') return 'words';
   // 22xxx: the value has the wrong form. 23xxx: it breaks a rule.
   if (code === 'PT400' || /^2[23]/.test(code)) return 'invalid';
   return 'unknown';

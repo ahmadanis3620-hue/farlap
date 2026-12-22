@@ -29,7 +29,7 @@ export default function SignIn() {
             keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" maxLength={254}
             returnKeyType="send" onSubmitEditing={() => { if (email.trim()) void send(); }} />
           <Button title="Send me a code" busy={busy} disabled={!email.trim()} onPress={() => void send()} />
-          <T v="small" tone="soft">Signing in shares nothing new. Only activities that you already set to Followers or Everyone go online.</T>
+          <T v="small" tone="soft">Signing in shares nothing by itself. If activities on this phone are already set to Followers or Everyone, we ask you about them first.</T>
           <SiteLinks />
         </Screen>
       ) : (

@@ -5,7 +5,7 @@ import { Alert, Platform, Pressable, View } from 'react-native';
 import { deriveActivity } from '../../core/activity';
 import { defaultTitle } from '../../core/format';
 import { sessionLoad } from '../../core/load';
-import type { Sport } from '../../core/types';
+import type { Privacy, Sport } from '../../core/types';
 import { insertActivity } from '../../db/activities';
 import { useQuery } from '../../db/changes';
 import { listGear } from '../../db/library';
@@ -13,6 +13,7 @@ import { saveSettings, useSettings } from '../../db/settings';
 import { EMPTY_MANUAL, readManual, type ManualErrors, type ManualText } from '../../features/editing';
 import { dayText, SPORT_OPTIONS, timeText } from '../../ui/ActivityCard';
 import { Button, Choice, Field, Icon, Row, Screen, Section, T, type IconName } from '../../ui/kit';
+import { notesHint, openUp, SharePicker } from '../../ui/share';
 import { radius, space, useTheme } from '../../ui/theme';
 
 /** Short names match the ones shown when a recording is saved. */
@@ -138,6 +139,8 @@ export default function NewActivity() {
   const [rpe, setRpe] = useState<number | null>(null);
   const [gearId, setGearId] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
+  const [privacy, setPrivacy] = useState<Privacy>(settings.defaultPrivacy);
+  const [notesPrivate, setNotesOn] = useState(false);
   const [errors, setErrors] = useState<ManualErrors>({});
   const [busy, setBusy] = useState(false);
 
@@ -149,13 +152,14 @@ export default function NewActivity() {
     setBusy(true);
     try {
       const { activity } = deriveActivity([], {
-        sport, source: 'manual', now, title, notes: notes.trim(), privacy: settings.defaultPrivacy, gearId,
+        sport, source: 'manual', now, title, notes: notes.trim(), privacy: 'private', gearId,
         startedAt, elapsedS: value.movingS,
       });
       const { movingS, distanceM, climbM } = value;
       Object.assign(activity, { movingS, distanceM, climbM, rpe });
       activity.load = sessionLoad(activity, settings);
       await insertActivity(activity, [], []);
+      await openUp(activity, privacy, notesPrivate);
       void saveSettings({ lastSport: sport }).catch(() => undefined);
       router.replace(`/activity/${activity.id}`);
     } catch (e) {
@@ -179,7 +183,8 @@ export default function NewActivity() {
           onText={(t) => { setText(t); setErrors({}); }} onStartedAt={(t) => { setStartedAt(t); setErrors({}); }} />
         <EffortPicker value={rpe} onChange={setRpe} />
         <GearPicker value={gearId} onChange={setGearId} />
-        <Field label="Notes" value={notes} onChangeText={setNotes} multiline maxLength={4000} />
+        <Field label="Notes" value={notes} onChangeText={setNotes} multiline maxLength={4000} hint={notesHint(privacy, notesPrivate)} />
+        <SharePicker privacy={privacy} onPrivacy={setPrivacy} notesPrivate={notesPrivate} onNotesPrivate={setNotesOn} />
       </Screen>
     </>
   );

@@ -1,15 +1,18 @@
 /**
- * What the phone remembers about its shared copies. `activity.sync` is 'local'
- * when the server has no copy, 'dirty' when it may have an old one, and 'synced'
- * when it is up to date.
+ * What the phone remembers about its shared copies, for each account that was
+ * ever signed in here. The table `shared_copy` has a row for every activity of
+ * which the server may have a copy. Triggers in schema.ts mark a copy as old when
+ * its activity changes. A copy has to go when its activity is private or gone.
  */
 import { bump } from './changes';
 import { getDb, inTransaction } from './database';
+import { circleM, readRules, zoneCircles, type Rules } from './spots';
 
+/** The account that synced last on this phone. */
 const ACCOUNT = 'sync.account';
-const RULES = 'sync.rules';
 /** Kept in the settings table, which ignores names it does not know. */
 const NOTES = 'sync.private_notes.';
+const ONLINE = "('sending', 'dirty', 'synced')";
 
 type Db = Awaited<ReturnType<typeof getDb>>;
 const put = (db: Db, key: string, value: string) =>
@@ -18,73 +21,184 @@ async function read(db: Db, key: string): Promise<string | null> {
   const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM setting WHERE key = ?', [key]);
   return row ? (JSON.parse(row.value) as string) : null;
 }
+const lastAccount = async (): Promise<string> => (await read(await getDb(), ACCOUNT)) ?? '';
+
+/** What is hidden on everything that is shared. */
+interface Protection { trimM: number; zones: Record<string, number> }
+
+/** Private places cannot be moved or resized, only added and deleted. */
+async function protectionNow(db: Db, trimM: number): Promise<Protection> {
+  const zones = await db.getAllAsync<{ id: string; radius_m: number }>('SELECT id, radius_m FROM zone ORDER BY id');
+  return { trimM, zones: Object.fromEntries(zones.map((z) => [z.id, z.radius_m])) };
+}
+const hidesMore = (now: Protection, before: Protection): boolean =>
+  now.trimM > before.trimM || Object.entries(now.zones).some(([id, r]) => r > (before.zones[id] ?? 0));
 
 /**
- * Call before anything else in a sync. `rules` describes the trimming and the
- * private places. When they changed, everything already shared is sent again, so
- * a place added today also disappears from last year's activities.
+ * Call before anything else in a sync. When more is hidden now than at the last
+ * sync, everything already shared is sent again, so a place added today also
+ * disappears from last year's activities. Nothing happens when less is hidden:
+ * see showMore().
+ *
+ * When another account was in use before, nothing that is already on the phone
+ * goes online by itself. Those activities wait for answerOlder().
+ *
+ * Returns true until markReady() was called once for this account.
  */
-export async function beginSync(account: string, rules: string): Promise<void> {
-  await inTransaction(async (db) => {
-    const [oldAccount, oldRules] = [await read(db, ACCOUNT), await read(db, RULES)];
-    if (oldAccount !== account) {
-      // The copies belong to someone else now. This account starts with none.
-      if (oldAccount) await db.runAsync('DELETE FROM remote_delete');
-      await db.runAsync("UPDATE activity SET sync = 'local' WHERE sync <> 'local'");
+export async function beginSync(account: string, trimM: number): Promise<boolean> {
+  return inTransaction(async (db) => {
+    if ((await read(db, ACCOUNT)) !== account) {
+      await db.runAsync(`INSERT OR IGNORE INTO shared_copy (account, activity_id, state) SELECT ?, id, 'asking' FROM activity WHERE privacy <> 'private'`, [account]);
       await put(db, ACCOUNT, account);
-    } else if (oldRules !== rules) {
-      await db.runAsync("UPDATE activity SET sync = 'dirty' WHERE sync = 'synced'");
     }
-    if (oldRules !== rules) await put(db, RULES, rules);
+    const known = await db.getFirstAsync<{ rules: string; ready: number }>('SELECT rules, ready FROM share_account WHERE id = ?', [account]);
+    const now = await protectionNow(db, trimM);
+    if (known && hidesMore(now, JSON.parse(known.rules) as Protection)) {
+      await db.runAsync("UPDATE shared_copy SET state = 'dirty' WHERE account = ? AND state IN ('sending', 'synced')", [account]);
+    }
+    await db.runAsync('INSERT INTO share_account (id, rules) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET rules = excluded.rules', [account, JSON.stringify(now)]);
+    await db.runAsync("DELETE FROM shared_copy WHERE state IN ('asking', 'held') AND activity_id NOT IN (SELECT id FROM activity)");
     await db.runAsync('DELETE FROM setting WHERE substr(key, 1, ?) = ? AND substr(key, ?) NOT IN (SELECT id FROM activity)', [NOTES.length, NOTES, NOTES.length + 1]);
+    return !known?.ready;
   });
 }
 
+/** What had to be fetched once for this account is on the phone now. */
+export async function markReady(account: string): Promise<void> {
+  await inTransaction((db) => db.runAsync('UPDATE share_account SET ready = 1 WHERE id = ?', [account]));
+}
+
 /** Shared copies to delete: the activity is gone from the phone, or private again. */
-export async function pendingRemovals(): Promise<string[]> {
+export async function pendingRemovals(account: string): Promise<string[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<{ id: string }>(
-    "SELECT activity_id AS id FROM remote_delete UNION SELECT id FROM activity WHERE privacy = 'private' AND sync <> 'local'");
+    `SELECT c.activity_id AS id FROM shared_copy c LEFT JOIN activity a ON a.id = c.activity_id
+     WHERE c.account = ? AND c.state IN ${ONLINE} AND (a.id IS NULL OR a.privacy = 'private')`, [account]);
   return rows.map((r) => r.id);
 }
 
-export async function markRemoved(ids: readonly string[]): Promise<void> {
+export async function markRemoved(account: string, ids: readonly string[]): Promise<void> {
   await inTransaction(async (db) => {
     for (const id of ids) {
-      await db.runAsync('DELETE FROM remote_delete WHERE activity_id = ?', [id]);
       // Unless it was shared again in the meantime. Then it still has to go up.
-      await db.runAsync("UPDATE activity SET sync = 'local' WHERE id = ? AND privacy = 'private'", [id]);
+      const wanted = await db.getFirstAsync("SELECT 1 FROM activity WHERE id = ? AND privacy <> 'private'", [id]);
+      await db.runAsync(wanted ? "UPDATE shared_copy SET state = 'dirty' WHERE account = ? AND activity_id = ?"
+        : 'DELETE FROM shared_copy WHERE account = ? AND activity_id = ?', [account, id]);
     }
   });
 }
 
 /** Newest first, because those are the ones people are waiting to see. */
-export async function pendingUploads(): Promise<string[]> {
+export async function pendingUploads(account: string): Promise<string[]> {
   const db = await getDb();
-  return (await db.getAllAsync<{ id: string }>("SELECT id FROM activity WHERE privacy <> 'private' AND sync <> 'synced' ORDER BY started_at DESC")).map((r) => r.id);
+  return (await db.getAllAsync<{ id: string }>(
+    `SELECT a.id FROM activity a LEFT JOIN shared_copy c ON c.activity_id = a.id AND c.account = ?
+     WHERE a.privacy <> 'private' AND (c.state IS NULL OR c.state IN ('sending', 'dirty')) ORDER BY a.started_at DESC`, [account])).map((r) => r.id);
 }
 
 /**
- * Notes "the server may have a copy" before sending one. If the app is killed
- * halfway, deleting the activity then still removes the shared copy.
+ * Notes "the server may have a copy" before the activity is read and sent. If
+ * the app is killed halfway, deleting the activity then still removes the shared
+ * copy. A change made from here on turns 'sending' into 'dirty'. Returns what was
+ * hidden on the copy that is online, if there is one.
  */
-export async function markSending(id: string): Promise<void> {
-  await inTransaction((db) => db.runAsync("UPDATE activity SET sync = 'dirty' WHERE id = ? AND sync = 'local'", [id]));
-}
-
-/** An edit made while sending changes `updated_at`, so that activity stays dirty and is sent again. */
-export async function markSent(id: string, updatedAt: number): Promise<void> {
-  await inTransaction((db) => db.runAsync("UPDATE activity SET sync = 'synced' WHERE id = ? AND updated_at = ? AND sync = 'dirty'", [id, updatedAt]));
-}
-
-/** After the account is deleted there are no shared copies any more. */
-export async function forgetUploads(): Promise<void> {
-  await inTransaction(async (db) => {
-    await db.runAsync("UPDATE activity SET sync = 'local'");
-    await db.runAsync('DELETE FROM remote_delete');
-    await db.runAsync('DELETE FROM setting WHERE key = ?', [ACCOUNT]);
+export async function markSending(account: string, id: string): Promise<Rules | null> {
+  return inTransaction(async (db) => {
+    await db.runAsync(`INSERT INTO shared_copy (account, activity_id, state) SELECT ?, id, 'sending' FROM activity WHERE id = ? AND privacy <> 'private'
+      ON CONFLICT (account, activity_id) DO UPDATE SET state = 'sending'`, [account, id]);
+    return readRules((await db.getFirstAsync<{ rules: string | null }>('SELECT rules FROM shared_copy WHERE account = ? AND activity_id = ?', [account, id]))?.rules);
   });
 }
+
+/** Call before sending too, because the answer of the server can get lost. */
+export async function keepRules(account: string, id: string, rules: Rules): Promise<void> {
+  await inTransaction((db) => db.runAsync('UPDATE shared_copy SET rules = ? WHERE account = ? AND activity_id = ?', [JSON.stringify(rules), account, id]));
+}
+
+/** An activity that was edited while it was being sent stays 'dirty' and is sent again. */
+export async function markSent(account: string, id: string, refused: boolean): Promise<void> {
+  await inTransaction((db) => db.runAsync("UPDATE shared_copy SET state = 'synced', refused = ? WHERE account = ? AND activity_id = ? AND state = 'sending'", [refused ? 1 : 0, account, id]));
+}
+
+/** After an account is deleted it has no shared copies any more. Those of other accounts stay on the list. */
+export async function forgetUploads(account: string): Promise<void> {
+  await inTransaction(async (db) => {
+    await db.runAsync('DELETE FROM shared_copy WHERE account = ?', [account]);
+    await db.runAsync('DELETE FROM share_account WHERE id = ?', [account]);
+    await db.runAsync('DELETE FROM setting WHERE key = ? AND value = ?', [ACCOUNT, JSON.stringify(account)]);
+  });
+}
+
+// ---------------------------------------------------------------- Questions for the person
+
+/**
+ * How many activities are set to be shared but were on this phone before the
+ * account that is in use now. Zero after answerOlder().
+ */
+export async function countOlder(): Promise<number> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM shared_copy c JOIN activity a ON a.id = c.activity_id WHERE c.account = ? AND c.state = 'asking' AND a.privacy <> 'private'`, [await lastAccount()]);
+  return row?.n ?? 0;
+}
+
+/** Whether to share the activities of countOlder() from this account too. */
+export async function answerOlder(share: boolean): Promise<void> {
+  const account = await lastAccount();
+  await inTransaction((db) => db.runAsync(
+    share ? "DELETE FROM shared_copy WHERE account = ? AND state = 'asking'" : "UPDATE shared_copy SET state = 'held' WHERE account = ? AND state = 'asking'", [account]));
+  bump('activity');
+}
+
+/** True for an activity that is set to be shared, but is older than the account that is in use and stays offline. */
+export async function isHeldBack(activityId: string): Promise<boolean> {
+  return (await (await getDb()).getFirstAsync("SELECT 1 FROM shared_copy WHERE account = ? AND activity_id = ? AND state IN ('asking', 'held')", [await lastAccount(), activityId])) != null;
+}
+
+export async function shareAfterAll(activityId: string): Promise<void> {
+  const account = await lastAccount();
+  await inTransaction((db) => db.runAsync("DELETE FROM shared_copy WHERE account = ? AND activity_id = ? AND state IN ('asking', 'held')", [account, activityId]));
+  bump('activity');
+}
+
+/** Shared copies whose title or notes the server did not accept, newest first. */
+export async function listRefused(): Promise<{ id: string; title: string }[]> {
+  return (await getDb()).getAllAsync<{ id: string; title: string }>(
+    `SELECT a.id, a.title FROM shared_copy c JOIN activity a ON a.id = c.activity_id
+     WHERE c.account = ? AND c.refused = 1 AND a.privacy <> 'private' ORDER BY a.started_at DESC`, [await lastAccount()]);
+}
+
+/**
+ * Shared copies that hide more than the settings ask for now. They stay like
+ * that until showMore(). An activity that never showed a line is left out: its
+ * numbers are exact, so they must never meet a line.
+ */
+async function strictCopies(trimM: number): Promise<{ id: string; rules: Rules }[]> {
+  const db = await getDb();
+  // Gives a place that was added a moment ago its spot.
+  await zoneCircles();
+  const zones = await db.getAllAsync<{ spot_id: string; radius_m: number }>('SELECT spot_id, radius_m FROM zone');
+  const rows = await db.getAllAsync<{ id: string; rules: string }>(
+    `SELECT c.activity_id AS id, c.rules FROM shared_copy c JOIN activity a ON a.id = c.activity_id
+     WHERE c.account = ? AND c.state IN ${ONLINE} AND c.rules IS NOT NULL AND a.privacy <> 'private'`, [await lastAccount()]);
+  return rows.map((r) => ({ id: r.id, rules: readRules(r.rules)! })).filter(({ rules }) => rules.line && Object.entries(rules.hidden).some(([spot, radiusM]) =>
+    radiusM > Math.max(rules.ends.includes(spot) ? circleM(trimM) : 0, ...zones.filter((z) => z.spot_id === spot).map((z) => circleM(z.radius_m)))));
+}
+
+/** How many activities that are already shared would show more of their route with these settings. */
+export const countStricter = async (trimM: number): Promise<number> => (await strictCopies(trimM)).length;
+
+/** Only after the person said yes to a question with the number from countStricter(). */
+export async function showMore(trimM: number): Promise<void> {
+  const [account, copies] = [await lastAccount(), await strictCopies(trimM)];
+  await inTransaction(async (db) => {
+    for (const { id, rules } of copies) {
+      await db.runAsync("UPDATE shared_copy SET state = 'dirty', rules = ? WHERE account = ? AND activity_id = ?", [JSON.stringify({ ...rules, hidden: {} } satisfies Rules), account, id]);
+    }
+  });
+}
+
+// ---------------------------------------------------------------- Notes
 
 /** True when the person asked to keep the notes of this activity off the server. */
 export async function areNotesPrivate(activityId: string): Promise<boolean> {
@@ -95,7 +209,8 @@ export async function setNotesPrivate(activityId: string, isPrivate: boolean): P
   await inTransaction(async (db) => {
     if (isPrivate) await put(db, NOTES + activityId, 'yes');
     else await db.runAsync('DELETE FROM setting WHERE key = ?', [NOTES + activityId]);
-    await db.runAsync("UPDATE activity SET updated_at = ?, sync = CASE sync WHEN 'synced' THEN 'dirty' ELSE sync END WHERE id = ?", [Date.now(), activityId]);
+    await db.runAsync('UPDATE activity SET updated_at = ? WHERE id = ?', [Date.now(), activityId]);
+    await db.runAsync(`UPDATE shared_copy SET state = 'dirty' WHERE activity_id = ? AND state IN ${ONLINE}`, [activityId]);
   });
   bump('activity');
 }

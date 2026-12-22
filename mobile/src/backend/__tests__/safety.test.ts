@@ -66,10 +66,11 @@ describe('outbox', () => {
 describe('safety link without a connection', () => {
   it('ends on the phone at once and on the server later, also after a restart', async () => {
     const store = new Map<string, string>();
-    const server = { online: true, links: new Set<string>(), pushed: 0 };
+    const server = { online: true, links: new Set<string>(), pushed: 0, account: 'ana' as string | null };
     vi.doMock('expo-sqlite/kv-store', () => ({ default: { getItem: async (k: string) => store.get(k) ?? null, setItem: async (k: string, v: string) => { store.set(k, v); } } }));
     vi.doMock('../client', () => ({ supabase: {} }));
     vi.doMock('../request', () => ({
+      myId: async () => { if (!server.account) throw new BackendError('signed_out'); return server.account; },
       request: async (ask: (db: unknown) => unknown) => {
         if (!server.online) throw new BackendError('offline');
         return ask({ rpc: (fn: string, a: { p_link?: string; p_hours?: number }) => {
@@ -116,6 +117,20 @@ describe('safety link without a connection', () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(phone.useSafetyLink.getState().link).toBeNull();
 
+    // Signed out while offline. Only the account that started the link can end it, so another one leaves it on the list.
+    const left = await phone.start('run', 6);
+    server.online = false;
+    expect(await phone.stop()).toBe(false);
+    expect(await phone.visibleUntil()).toBe(left.expiresAt);
+    server.online = true;
+    server.account = 'ben';
+    phone = await load();
+    await phone.finishStops();
+    expect([server.links.size, await phone.visibleUntil()]).toEqual([1, left.expiresAt]);
+    server.account = 'ana';
+    expect(await phone.finishStops()).toBe(true);
+    expect([server.links.size, await phone.visibleUntil()]).toEqual([0, null]);
+
     // It expires while nobody is looking.
     await phone.start('run', 1);
     vi.setSystemTime(Date.now() + 3_700_000);
@@ -141,6 +156,8 @@ describe('error messages', () => {
       [{ code: 'otp_expired', message: 'Token has expired or is invalid', status: 403 }, undefined, 'wrong_code'],
       [{ code: 'email_address_invalid', message: 'x', status: 400 }, undefined, 'bad_email'],
       [{ code: '23505', message: 'duplicate key value violates unique constraint "profile_handle_key"' }, 409, 'handle_taken'],
+      [{ code: 'PT400', message: 'words' }, 400, 'words'],
+      [{ code: 'PT400', message: 'invalid' }, 400, 'invalid'],
       [{ code: '23514', message: 'violates check constraint' }, 400, 'invalid'],
       [{ code: '22P02', message: 'invalid input syntax for type uuid' }, 400, 'invalid'],
       [{ code: 'XX000', message: 'connection pool exhausted: secret detail' }, 500, 'unknown'],

@@ -26,7 +26,8 @@ function connect(): SupabaseClient | null {
       autoRefreshToken: true,
       detectSessionInUrl: false,
     },
-    db: { timeout: 20_000 },
+    // By itself the library repeats a failed read three times, so people would wait 7 seconds longer to hear that they are offline.
+    db: { timeout: 20_000, retry: false },
   });
   if (Platform.OS !== 'web') {
     // Timers do not run reliably in the background, so renew only while visible.

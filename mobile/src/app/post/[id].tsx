@@ -72,7 +72,7 @@ function Top({ post: p, onCheers }: { post: Post; onCheers: () => void }) {
       {map ? (
         <View style={{ gap: space.xs }}>
           <MapView style={{ height: 260, borderRadius: radius.l }} lines={map.lines} fit={map.fit} fitKey={p.id} label={`Map of ${p.title}`} />
-          <T v="small" tone="faint">Parts of the route can be hidden, such as the start and end.</T>
+          <T v="small" tone="faint">Parts of the route can be hidden, such as the start and end. The numbers are then a close estimate.</T>
         </View>
       ) : null}
       <PostNumbers post={p} />

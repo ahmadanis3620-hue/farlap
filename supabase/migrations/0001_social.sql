@@ -92,7 +92,9 @@ create table public.post (
   -- Encoded polylines, already trimmed on the phone. Empty means "no map".
   pieces text[] not null default '{}',
   hidden_at timestamptz,
-  created_at timestamptz not null default now(),
+  -- The day only. Most activities are shared as soon as they end, so the exact
+  -- time would tell how long one took, and from that where it began.
+  created_at timestamptz not null default date_trunc('day', now(), 'UTC'),
   unique (author_id, activity_id)
 );
 create index post_by_author on public.post (author_id, started_at desc, id desc);
@@ -225,6 +227,16 @@ create table private.rate_bucket (
 );
 create index rate_bucket_hour on private.rate_bucket (hour);
 
+-- Words that nobody can write where others read them. The list is at the end of
+-- the triggers below. See supabase/README.md for how to change it.
+create table private.banned_word (
+  -- Letters only: numbers in a text are read as the letters they look like.
+  word text primary key check (char_length(btrim(word)) >= 3 and word !~ '[0-9]'),
+  -- True also finds it inside longer words, which is only safe for a word that
+  -- no ordinary word, name, or place contains.
+  inside boolean not null default false
+);
+
 ------------------------------------------------------------------------------
 -- Helpers for policies. Each one answers only for the person who is asking.
 ------------------------------------------------------------------------------
@@ -297,6 +309,11 @@ $$;
 create function private.count_quest(p_quest uuid) returns bigint
 language sql stable security definer set search_path = '' as $$
   select count(*) from public.quest_member where quest_id = p_quest
+$$;
+
+create function private.crew_owner(p_crew uuid) returns uuid
+language sql stable security definer set search_path = '' as $$
+  select person_id from public.crew_member where crew_id = p_crew and role = 'owner'
 $$;
 
 -- For functions that change data and so cannot rely on a policy.
@@ -458,6 +475,93 @@ end $$;
 create trigger after_leaving_crew after delete on public.crew_member
   for each row execute function private.after_leaving_crew();
 
+-- One way to write a text: small letters without accents or invisible
+-- characters, and with letters of other alphabets that look Latin made Latin.
+create function private.plain(p_text text) returns text
+language sql immutable set search_path = '' as $$
+  select translate(
+    regexp_replace(lower(normalize(p_text, NFKD)),
+      '[\u0300-\u036f\u0640\u064b-\u065f\u00ad\u200b-\u200f\u2060-\u2064\ufe0f\ufeff]', '', 'g'),
+    'аеорсухікмтøłđı', 'aeopcyxikmtoldi')
+$$;
+
+-- Finds a listed word as a whole word, spelled out ("w o r d", "w.o.r.d"),
+-- written with look-alikes ("w0rd", "w*rd"), or drawn out ("woooord"). It does not look
+-- inside longer words unless the list says so, because names such as Scunthorpe
+-- contain bad words by accident.
+create function private.has_banned_word(p_text text) returns boolean
+language sql stable set search_path = '' as $$
+  with form as (
+    -- Several readings of the same text. A "1" can stand for i or l, or be a number.
+    select
+      ' ' || btrim(regexp_replace(string_agg(x.token, ' ' order by x.n), '[\x01-\x60\x7b-\xbf\u2000-\u2bff\u3000-\u303f\U0001f000-\U0001faff]+', ' ', 'g')) || ' ' as words,
+      ' ' || string_agg(regexp_replace(x.token, '[\x01-\x60\x7b-\xbf\u2000-\u2bff\u3000-\u303f\U0001f000-\U0001faff]+', '', 'g'), ' ' order by x.n) || ' ' as glued
+    from (values ('', ''), ('013457!|@$+', 'oieastiiast'), ('013457!|@$+', 'oleastllast')) as swap (these, those)
+      cross join (values ('\1'), ('\1\1')) as run (kept)
+      cross join lateral (
+        select n, regexp_replace(
+          case when t ~ '[a-z]' then translate(btrim(t, '!|+?.,:;"()'), swap.these, swap.those) else t end,
+          '(.)\1{2,}', run.kept, 'g') as token
+        from regexp_split_to_table(private.plain(p_text), '\s+') with ordinality as s (t, n)) x
+    group by swap.those, run.kept
+  ), starred as (
+    select btrim(regexp_replace(t, '[^a-z*]', '', 'g'), '*') as token
+    from regexp_split_to_table(private.plain(p_text), '\s+') t where t ~ '[a-z][*]+[a-z]'
+  )
+  select exists (
+    select 1 from form
+      cross join lateral (
+        select string_agg(replace(m[1], ' ', ''), ' ') as letters
+        from regexp_matches(form.words, '((?: [^ ]){3,})(?= )', 'g') m) spelled
+      cross join (select private.plain(btrim(word)) as word, inside from private.banned_word) w
+    where position(case when w.inside then w.word else ' ' || w.word || ' ' end in form.words) > 0
+      or position(' ' || replace(w.word, ' ', '') || ' ' in form.glued) > 0
+      or position(replace(w.word, ' ', '') in spelled.letters) > 0
+      or exists (
+        select 1 from starred
+          cross join generate_series(1, case when w.inside then length(token) - length(w.word) + 1 when length(token) = length(w.word) then 1 else 0 end) i
+          cross join substr(token, i, length(w.word)) part
+        where part ~ '^[a-z].*[*]' and w.word like replace(part, '*', '_')))
+$$;
+
+-- Arguments: the columns that others can read. Words that were there before are
+-- left alone, so a longer list never stops someone from hiding an old activity.
+create function private.check_words() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  col text;
+begin
+  foreach col in array tg_argv loop
+    if to_jsonb(new) ->> col is distinct from to_jsonb(old) ->> col and private.has_banned_word(to_jsonb(new) ->> col)
+    then perform private.fail('words', '400'); end if;
+  end loop;
+  return new;
+end $$;
+create trigger check_words before insert or update on public.profile
+  for each row execute function private.check_words('handle', 'display_name', 'bio');
+create trigger check_words before insert or update on public.post
+  for each row execute function private.check_words('title', 'notes');
+create trigger check_words before insert or update on public.comment
+  for each row execute function private.check_words('body');
+create trigger check_words before insert or update on public.crew
+  for each row execute function private.check_words('name', 'about');
+create trigger check_words before insert or update on public.quest
+  for each row execute function private.check_words('title');
+
+-- A short list to start with. Left out on purpose are words that are also a
+-- name, a place, or an ordinary word somewhere, such as Dick, Wank (a mountain),
+-- "slut" (Swedish for end), "retard" (French for late) and "kys" (Danish for kiss).
+insert into private.banned_word (word, inside) values
+  ('fuck', true), ('cocksuck', true), ('blowjob', true), ('cumshot', true),
+  ('cunt', false), ('cunts', false), ('twat', false), ('wanker', false), ('wankers', false),
+  ('asshole', false), ('assholes', false), ('arsehole', false), ('arseholes', false),
+  ('whore', false), ('whores', false),
+  ('nigger', false), ('niggers', false), ('nigga', false), ('niggas', false),
+  ('faggot', false), ('faggots', false), ('tranny', false), ('trannies', false),
+  ('gook', false), ('gooks', false), ('wetback', false), ('wetbacks', false), ('towelhead', false), ('raghead', false),
+  ('kill yourself', false), ('kill your self', false), ('kill urself', false), ('hang yourself', false),
+  ('heil hitler', false), ('sieg heil', false), ('gas the jews', false), ('child porn', false);
+
 ------------------------------------------------------------------------------
 -- Row level security. A table without a policy for an action refuses it.
 -- "(select ...)" makes Postgres work a value out once per query, not per row.
@@ -473,11 +577,12 @@ alter table public.crew enable row level security;
 alter table public.crew_member enable row level security;
 alter table public.quest enable row level security;
 alter table public.quest_member enable row level security;
--- No policies on the next four: only functions touch them.
+-- No policies on the next five: only functions touch them.
 alter table public.report enable row level security;
 alter table public.safety_link enable row level security;
 alter table public.safety_point enable row level security;
 alter table private.rate_bucket enable row level security;
+alter table private.banned_word enable row level security;
 
 create policy see on public.profile for select to authenticated
   using (id = (select auth.uid()) or id not in (select private.unseen()));
@@ -535,7 +640,7 @@ create policy delete_own_or_on_own_post on public.comment for delete to authenti
   author_id = (select auth.uid())
   or exists (select 1 from public.post p where p.id = post_id and p.author_id = (select auth.uid())));
 
--- Any signed-in person can find a crew by name. Only members see who is in it.
+-- Any signed-in person can find a crew by name and see who runs it. Only members see who else is in it.
 create policy see on public.crew for select to authenticated using (
   hidden_at is null
   and (id in (select private.crews_joined_or_asked()) or id not in (select private.unseen_crews())));
@@ -636,10 +741,13 @@ create view public.comment_card with (security_invoker = true) as
     join public.profile a on a.id = c.author_id
     join public.post p on p.id = c.post_id;
 
+-- Shows who runs the crew, so that anyone who can see it can also block that person.
 create view public.crew_card with (security_invoker = true) as
   select c.id, c.name, c.about, c.sport, c.is_open, c.created_at,
-    private.count_crew(c.id) as members, m.role as my_role, m.status as my_status
+    private.count_crew(c.id) as members, m.role as my_role, m.status as my_status,
+    o.id as owner_id, o.handle, o.display_name
   from public.crew c
+    left join public.profile o on o.id = private.crew_owner(c.id)
     left join public.crew_member m on m.crew_id = c.id and m.person_id = (select auth.uid());
 
 create view public.crew_member_card with (security_invoker = true) as
@@ -819,6 +927,11 @@ language sql stable security definer set search_path = '' as $$
   order by r.place, r.handle
 $$;
 
+-- How many people must report something before it is hidden until you have
+-- looked at it. To change it, run this again with "create or replace".
+create function private.reports_to_hide() returns bigint
+language sql stable set search_path = '' as $$ select 3::bigint $$;
+
 -- Nobody can read reports back through the app. Reporting twice counts once.
 create function public.report_content(p_kind text, p_target uuid, p_reason text, p_note text default '') returns void
 language plpgsql security definer set search_path = '' as $$
@@ -846,6 +959,11 @@ begin
   insert into public.report (reporter_id, target_kind, target_id, owner_id, reason, note, snapshot)
     values (me, p_kind, p_target, maker, p_reason, coalesce(p_note, ''), words)
     on conflict (reporter_id, target_kind, target_id) do nothing;
+  -- A person is never suspended by reports alone.
+  if p_kind <> 'person' and private.reports_to_hide() <= (
+    select count(*) from public.report r join public.profile p on p.id = r.reporter_id
+    where r.target_kind = p_kind and r.target_id = p_target and r.closed_at is null and p.suspended_at is null)
+  then perform private.mod_hide(p_kind, p_target); end if;
 end $$;
 
 -- Starts sharing a live position and returns the secret for the link, this one
@@ -931,7 +1049,11 @@ end $$;
 ------------------------------------------------------------------------------
 
 create view private.report_queue as
-  select r.id, r.created_at, r.target_kind, r.reason, r.note, r.snapshot, r.target_id,
+  select r.id, r.created_at,
+    coalesce((select t.hidden_at from public.post t where t.id = r.target_id),
+      (select t.hidden_at from public.comment t where t.id = r.target_id),
+      (select t.hidden_at from public.crew t where t.id = r.target_id),
+      (select t.hidden_at from public.quest t where t.id = r.target_id)) is not null as hidden, r.target_kind, r.reason, r.note, r.snapshot, r.target_id,
     maker.handle as made_by, maker.suspended_at is not null as already_suspended,
     (select count(*) from public.report o where o.target_id = r.target_id) as reports_about_this,
     who.handle as reported_by
@@ -939,8 +1061,10 @@ create view private.report_queue as
     join public.profile who on who.id = r.reporter_id
     left join public.profile maker on maker.id = r.owner_id
   where r.closed_at is null
-  order by r.created_at;
+  order by reports_about_this desc, r.target_id, r.created_at;
 
+-- Showing something again also closes its reports, so it takes new reports from
+-- other people to hide it once more.
 create function private.mod_hide(p_kind text, p_id uuid, p_hide boolean default true) returns text
 language plpgsql set search_path = '' as $$
 declare
@@ -953,7 +1077,10 @@ begin
     when 'quest' then update public.quest set hidden_at = stamp where id = p_id;
     else raise exception 'Use post, comment, crew, or quest. For a person, use private.mod_suspend.';
   end case;
-  return case when not found then 'Nothing has that id' when p_hide then 'Hidden' else 'Visible again' end;
+  if not found then return 'Nothing has that id'; end if;
+  if p_hide then return 'Hidden'; end if;
+  update public.report set closed_at = now() where target_kind = p_kind and target_id = p_id and closed_at is null;
+  return 'Visible again';
 end $$;
 
 create function private.mod_suspend(p_handle text, p_suspend boolean default true) returns text
@@ -1039,5 +1166,5 @@ grant usage on schema private to authenticated;
 grant execute on function
   private.fail, private.can_write, private.unseen, private.following, private.my_crews, private.crews_joined_or_asked,
   private.unseen_crews, private.my_quests, private.count_followers, private.count_following, private.count_crew,
-  private.count_quest
+  private.count_quest, private.crew_owner
   to authenticated;

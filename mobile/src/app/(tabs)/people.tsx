@@ -4,10 +4,9 @@ import { Pressable, View } from 'react-native';
 import { getFeed, type Me } from '../../backend/api';
 import { syncNow } from '../../backend/share';
 import { BRAND } from '../../config/brand';
-import { bump } from '../../db/changes';
 import { plural } from '../../features/social';
 import { Button, Card, Empty, Icon, ListRow, Row, T, type IconName } from '../../ui/kit';
-import { AccountNotices, PagedList, PostCard, usePages, WithMe } from '../../ui/social';
+import { AccountNotices, PagedList, PostCard, SharingNotices, usePages, WithMe } from '../../ui/social';
 import { radius, space, useTheme } from '../../ui/theme';
 
 export default function People() {
@@ -45,9 +44,7 @@ function Offer() {
 function Feed({ me }: { me: Me }) {
   const pages = usePages(`feed:${me.id}`, getFeed, (p) => p.id);
   // Something recorded a moment ago may still have to go up.
-  useFocusEffect(useCallback(() => {
-    void syncNow().then((r) => { if (r.uploaded || r.removed) bump('social'); });
-  }, []));
+  useFocusEffect(useCallback(() => { void syncNow(); }, []));
   return (
     <PagedList top pages={pages} idOf={(p) => p.id} render={(p) => <PostCard post={p} />}
       header={(
@@ -60,6 +57,7 @@ function Feed({ me }: { me: Me }) {
             <Tile icon="target" title="Quests" to="/quest" />
           </View>
           <AccountNotices me={me} />
+          <SharingNotices />
           {me.followRequests ? (
             <Card style={{ paddingVertical: space.s }}>
               <ListRow icon="account-clock-outline" title={`${plural(me.followRequests, 'person wants', 'people want')} to follow you`} detail="Accept or decline"

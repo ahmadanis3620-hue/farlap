@@ -3,7 +3,7 @@ import { useState, type ReactElement } from 'react';
 import { Alert, View } from 'react-native';
 import {
   acceptCrewMember, deleteCrew, getCrew, getCrewPosts, joinCrew, leaveCrew, listCrewMembers, listCrewQuests, removeCrewMember, setCrewRole,
-  type CrewCard, type CrewMember, type Person,
+  type CrewCard, type CrewMember,
 } from '../../backend/api';
 import { SPORT_INFO } from '../../core/types';
 import { memberSteps, plural, ROLE_NAME, type MemberStep } from '../../features/social';
@@ -23,18 +23,6 @@ function Loaded({ id }: { id: string }) {
   return <Detail crew={crew} />;
 }
 
-/** Only members see who is in a Crew. After it was handed over, the owner can be anywhere in the list. */
-async function findOwner(crewId: string): Promise<Person | null> {
-  let cursor: string | null = null;
-  do {
-    const page: Awaited<ReturnType<typeof listCrewMembers>> = await listCrewMembers(crewId, 'accepted', cursor);
-    const owner = page.items.find((m) => m.role === 'owner');
-    if (owner) return owner.person;
-    cursor = page.next;
-  } while (cursor);
-  return null;
-}
-
 type Tab = 'posts' | 'quests' | 'members' | 'requests';
 
 function Detail({ crew: x }: { crew: CrewCard }) {
@@ -43,7 +31,6 @@ function Detail({ crew: x }: { crew: CrewCard }) {
   const member = x.myStatus === 'accepted';
   const admin = member && x.myRole !== 'member';
   const requests = usePages(`crew:${x.id}:requests:${admin}`, async (cursor) => (admin ? listCrewMembers(x.id, 'pending', cursor) : { items: [], next: null }), (m) => m.person.id);
-  const { data: owner } = useOne(`crew:${x.id}:owner:${member}`, async () => (member ? findOwner(x.id) : null));
   const waiting = requests.items?.length ?? 0;
   const tab = picked === 'requests' && !admin ? 'posts' : picked;
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/crew' as Href); };
@@ -79,7 +66,7 @@ function Detail({ crew: x }: { crew: CrewCard }) {
   );
   return (
     <>
-      <HeaderMenu options={options} about={x.myRole === 'owner' ? undefined : { kind: 'crew', id: x.id, by: owner ?? null }} onBlocked={back} />
+      <HeaderMenu options={options} about={x.myRole === 'owner' ? undefined : { kind: 'crew', id: x.id, by: x.owner }} onBlocked={back} />
       {!member ? <Screen>{header}<T tone="soft">Members see each other here, with their activities and Quests.</T></Screen>
         : tab === 'posts' ? <Posts crewId={x.id} header={header} />
           : tab === 'quests' ? <Quests crewId={x.id} header={header} />
@@ -101,6 +88,7 @@ function About({ crew: x }: { crew: CrewCard }) {
         </View>
       </Row>
       {x.about ? <T selectable>{x.about}</T> : null}
+      {x.owner && x.myRole !== 'owner' ? <PersonRow person={x.owner} detail="Runs this Crew" /> : null}
       {x.myStatus === null ? <Button title={x.isOpen ? 'Join' : 'Ask to join'} busy={busy} onPress={() => void act(() => joinCrew(x.id))} /> : null}
       {x.myStatus === 'pending' ? (
         <>
@@ -130,7 +118,7 @@ function Quests({ crewId, header }: { crewId: string; header: ReactElement }) {
 const STEPS: Record<MemberStep, Pick<Option, 'icon' | 'title' | 'detail'>> = {
   make_admin: { icon: 'shield-star-outline', title: 'Make admin', detail: 'Admins edit the Crew, and accept and remove members.' },
   make_member: { icon: 'account-outline', title: 'Make a normal member' },
-  hand_over: { icon: 'crown-outline', title: 'Hand over the Crew', detail: 'They become the owner.' },
+  hand_over: { icon: 'crown-outline', title: 'Hand over the Crew', detail: 'They become the owner. Everyone can see who that is.' },
   remove: { icon: 'account-remove-outline', title: 'Remove from the Crew' },
 };
 

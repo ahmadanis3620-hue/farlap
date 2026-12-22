@@ -3,7 +3,6 @@ import { deriveActivity } from '../activity';
 import { judge, newFilterState } from '../filter';
 import { formatDistance, formatDuration, formatSpeed, spokenUpdate } from '../format';
 import { decodePolyline, distance, distanceToPath, encodePolyline, simplify } from '../geo';
-import { hiddenCircle, shareablePieces } from '../privacy';
 import { bestEffort, buildTrack, chartSeries, MILE, splits, totalsOf } from '../stats';
 import { packTrack, unpackTrack } from '../trackcodec';
 import type { TrackPoint } from '../types';
@@ -163,37 +162,6 @@ describe('filter', () => {
       seen.push(v.verdict);
     }
     expect(seen).toEqual(['jump', 'jump', 'jump', 'jump', 'keep', 'keep']);
-  });
-});
-
-describe('privacy', () => {
-  const run = steady(1000, 3);
-  it('hides both ends', () => {
-    const pieces = shareablePieces(run, 200, [], 's');
-    expect(pieces).toHaveLength(1);
-    // The home stays at least half a radius inside the hidden circle.
-    expect(distance(run[0]!, pieces[0]![0]!)).toBeGreaterThan(95);
-    expect(distance(run[1000]!, pieces[0]!.at(-1)!)).toBeGreaterThan(95);
-  });
-  it('always keeps the place inside the circle, off its centre', () => {
-    for (let i = 0; i < 300; i++) {
-      const home = { lat: -60 + i * 0.4, lon: -179 + i * 1.1 };
-      const d = distance(home, hiddenCircle(home, 200, `secret-${i}`));
-      expect(d).toBeGreaterThan(38);
-      expect(d).toBeLessThan(102);
-    }
-  });
-  it('uses the same circle for the same place every time', () => {
-    expect(hiddenCircle(at(0), 200, 'x')).toEqual(hiddenCircle(at(0), 200, 'x'));
-    expect(hiddenCircle(at(0), 200, 'x')).not.toEqual(hiddenCircle(at(0), 200, 'y'));
-  });
-  it('splits the track where it passes a private zone', () => {
-    const pieces = shareablePieces(run, 0, [{ ...at(1500), radiusM: 200 }], 's');
-    expect(pieces).toHaveLength(2);
-    for (const p of pieces.flat()) expect(distance(p, at(1500))).toBeGreaterThan(95);
-  });
-  it('shares nothing when the whole activity is near home', () => {
-    expect(shareablePieces(steady(20, 3), 200, [], 's')).toEqual([]);
   });
 });
 
