@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { deriveActivity } from '../activity';
 import { judge, newFilterState } from '../filter';
-import { formatDistance, formatDuration, formatSpeed, spokenUpdate } from '../format';
+import { formatDistance, formatDuration, formatSpeed, spokenSummary, spokenUpdate } from '../format';
 import { decodePolyline, distance, distanceToPath, encodePolyline, simplify } from '../geo';
 import { bestEffort, buildTrack, chartSeries, MILE, splits, totalsOf } from '../stats';
 import { packTrack, unpackTrack } from '../trackcodec';
@@ -221,6 +221,11 @@ describe('storage and text', () => {
     expect(formatSpeed(0, 'run', 'metric')).toBe('– /km');
     expect(spokenUpdate(1000, 330, 330, 'run', 'metric')).toBe('1 kilometre. Time, 5 minutes 30 seconds. Last kilometre, 5 minutes 30 seconds.');
     expect(spokenUpdate(10000, 1200, 120, 'ride', 'metric')).toContain('30.0 kilometres per hour');
+    expect(spokenSummary(2500, 840, 'run', 'metric')).toBe('2.5 kilometres. Time, 14 minutes. Average pace, 5 minutes 36 seconds per kilometre.');
+    expect(spokenSummary(1609.344, 600, 'run', 'imperial')).toBe('1 mile. Time, 10 minutes. Average pace, 10 minutes per mile.');
+    expect(spokenSummary(10000, 1200, 'ride', 'metric')).toBe('10 kilometres. Time, 20 minutes. Average speed, 30.0 kilometres per hour.');
+    // Standing still has no pace worth saying.
+    expect(spokenSummary(0, 300, 'walk', 'metric')).toBe('0 kilometres. Time, 5 minutes.');
   });
   it('makes chart samples that cover the whole distance', () => {
     const c = chartSeries(buildTrack(steady(1000, 3), 'run'), 50);

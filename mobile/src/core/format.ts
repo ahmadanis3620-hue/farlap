@@ -37,18 +37,36 @@ export function formatSpeed(mps: number, sport: Sport, units: Units): string {
   return `${value} ${unit}`;
 }
 
+/** "1 hour 2 minutes 5 seconds", for speech. */
+function say(seconds: number): string {
+  const t = Math.round(seconds);
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const sec = t % 60;
+  const part = (v: number, w: string) => (v ? `${v} ${w}${v === 1 ? '' : 's'}` : '');
+  return [part(h, 'hour'), part(m, 'minute'), part(sec, 'second')].filter(Boolean).join(' ') || '0 seconds';
+}
+
+/**
+ * Spoken update by time or by half a km or mile: distance so far, time and the
+ * average, for example "2.5 kilometres. Time, 14 minutes. Average pace, 5 minutes 36 seconds per kilometre."
+ */
+export function spokenSummary(distanceM: number, movingS: number, sport: Sport, units: Units): string {
+  const per = units === 'metric' ? KM : MILE;
+  const d = Math.round((distanceM / per) * 10) / 10;
+  const word = units === 'metric' ? 'kilometre' : 'mile';
+  const dist = `${d} ${word}${d === 1 ? '' : 's'}`;
+  const avg = movingS > 0 ? distanceM / movingS : 0;
+  const how = SPORT_INFO[sport].speedStyle === 'speed'
+    ? `Average speed, ${((avg * 3600) / per).toFixed(1)} ${word}s per hour.`
+    : avg > 0.3 ? `Average pace, ${say(per / avg)} per ${word}.` : '';
+  return `${dist}. Time, ${say(movingS)}.${how ? ` ${how}` : ''}`;
+}
+
 /** Full sentence for the spoken update, for example "5 kilometres. 27 minutes 30 seconds." */
 export function spokenUpdate(distanceM: number, movingS: number, splitS: number, sport: Sport, units: Units): string {
   const n = Math.round(distanceM / (units === 'metric' ? KM : MILE));
   const unit = units === 'metric' ? (n === 1 ? 'kilometre' : 'kilometres') : n === 1 ? 'mile' : 'miles';
-  const say = (s: number) => {
-    const t = Math.round(s);
-    const h = Math.floor(t / 3600);
-    const m = Math.floor((t % 3600) / 60);
-    const sec = t % 60;
-    const part = (v: number, w: string) => (v ? `${v} ${w}${v === 1 ? '' : 's'}` : '');
-    return [part(h, 'hour'), part(m, 'minute'), part(sec, 'second')].filter(Boolean).join(' ') || '0 seconds';
-  };
   const per = units === 'metric' ? KM : MILE;
   const last = SPORT_INFO[sport].speedStyle === 'speed'
     ? `Last ${units === 'metric' ? 'kilometre' : 'mile'}, ${((per / splitS) * 3600 / per).toFixed(1)} ${units === 'metric' ? 'kilometres' : 'miles'} per hour`

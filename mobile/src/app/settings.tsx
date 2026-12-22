@@ -5,7 +5,7 @@ import { formatClimb } from '../core/format';
 import type { Privacy, Units } from '../core/types';
 import { bump, useQuery } from '../db/changes';
 import { listZones } from '../db/library';
-import { saveSettings, useSettings, type Settings } from '../db/settings';
+import { saveSettings, useSettings, type Settings, type VoiceEvery } from '../db/settings';
 import { exportEverything } from '../features/exporting';
 import { healthAvailable } from '../features/health';
 import { SIZES_M } from '../db/spots';
@@ -48,6 +48,9 @@ export default function SettingsScreen() {
 
       <Section title="Units and dates">
         <Card>
+          <T>Screens</T>
+          <Choice<Settings['appearance']> label="Screens" value={s.appearance} onChange={(appearance) => save({ appearance })}
+            options={[{ value: 'system', label: 'Like the phone' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
           <T>Distances in</T>
           <Choice<Units> label="Distances in" value={s.units} onChange={(units) => save({ units })}
             options={[{ value: 'metric', label: 'Kilometres' }, { value: 'imperial', label: 'Miles' }]} />
@@ -60,7 +63,17 @@ export default function SettingsScreen() {
       <Section title="While recording">
         <Card>
           <SwitchRow title="Auto-pause" detail="Stops the timer when you stop. Changes apply to your next recording." value={s.autoPause} onChange={(autoPause) => save({ autoPause })} />
-          <SwitchRow title="Spoken updates" detail={`Says your distance and time every ${s.units === 'metric' ? 'kilometre' : 'mile'}`} value={s.voice} onChange={(voice) => save({ voice })} />
+          <SwitchRow title="Spoken updates" detail="Says your distance, time and pace as you go" value={s.voice} onChange={(voice) => save({ voice })} />
+          {s.voice ? (
+            <Choice<VoiceEvery> label="Spoken updates come" value={s.voiceEvery} onChange={(voiceEvery) => save({ voiceEvery })}
+              options={[
+                { value: 'split', label: s.units === 'metric' ? 'Every km' : 'Every mile' },
+                { value: 'half', label: s.units === 'metric' ? 'Every ½ km' : 'Every ½ mile' },
+                { value: 'min5', label: 'Every 5 min' },
+                { value: 'min10', label: 'Every 10 min' },
+              ]} />
+          ) : null}
+          <SwitchRow title="Count down before starting" detail="3, 2, 1, so you can put the phone away first" value={s.countdown} onChange={(countdown) => save({ countdown })} />
           <SwitchRow title="Say each workout step" detail="In a guided workout, says when to run, walk or speed up" value={s.stepVoice} onChange={(stepVoice) => save({ stepVoice })} />
           <SwitchRow title="Keep the screen on" detail="Easier to read, but uses more battery" value={s.keepAwake} onChange={(keepAwake) => save({ keepAwake })} />
           <ListRow icon="battery-heart-outline" title="Keep recording going" detail="If your phone stops recordings by itself" onPress={() => router.push('/battery-help' as Href)} />

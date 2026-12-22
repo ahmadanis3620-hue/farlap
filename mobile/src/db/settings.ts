@@ -9,6 +9,12 @@ export interface Settings {
   lastSport: Sport;
   autoPause: boolean;
   voice: boolean;
+  /** When spoken updates come: every km or mile, every half, or every 5 or 10 minutes. */
+  voiceEvery: VoiceEvery;
+  /** Counts down from 3 before a recording starts. */
+  countdown: boolean;
+  /** Light or dark screens, or as the phone is set. */
+  appearance: 'system' | 'light' | 'dark';
   keepAwake: boolean;
   defaultPrivacy: Privacy;
   /** Metres hidden around the start and end of shared activities. */
@@ -35,8 +41,10 @@ export const DEFAULT_SETTINGS: Settings = {
   units: 'metric', lastSport: 'run', autoPause: true, voice: true, keepAwake: false,
   defaultPrivacy: 'private', trimM: 200, maxHr: null, restHr: null, weekStartsMonday: true,
   welcomed: false, locationExplained: false, secret: '', healthSave: false, healthReadAt: null,
-  stepVoice: true, plan: null,
+  stepVoice: true, plan: null, voiceEvery: 'split', countdown: false, appearance: 'system',
 };
+
+export type VoiceEvery = 'split' | 'half' | 'min5' | 'min10';
 
 interface Store extends Settings { ready: boolean }
 export const useSettings = create<Store>(() => ({ ...DEFAULT_SETTINGS, ready: false }));

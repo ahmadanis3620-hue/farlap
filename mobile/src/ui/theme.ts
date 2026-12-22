@@ -1,4 +1,5 @@
 import { useColorScheme } from 'react-native';
+import { useSettings } from '../db/settings';
 import type { Sport } from '../core/types';
 
 const light = {
@@ -27,7 +28,9 @@ export const font = { display: 'BricolageGrotesque_700Bold', displaySemi: 'Brico
 export interface Theme { dark: boolean; c: Palette; mapStyle: string }
 
 export function useTheme(): Theme {
-  const isDark = useColorScheme() === 'dark';
+  const system = useColorScheme();
+  const pick = useSettings((s) => s.appearance);
+  const isDark = pick === 'system' ? system === 'dark' : pick === 'dark';
   return {
     dark: isDark, c: isDark ? dark : light,
     mapStyle: `https://tiles.openfreemap.org/styles/${isDark ? 'dark' : 'positron'}`,

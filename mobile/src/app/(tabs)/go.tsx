@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import * as Location from 'expo-location';
 import * as Speech from 'expo-speech';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, Linking, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MAX_ACCURACY_M } from '../../core/filter';
@@ -11,12 +11,12 @@ import { formatClimb, formatDuration, speedParts } from '../../core/format';
 import { boundsOf, decodePolyline } from '../../core/geo';
 import { KM, MILE } from '../../core/stats';
 import { findWorkout } from '../../core/plans';
-import { SPORT_INFO, SPORTS, type LatLon, type Sport, type TrackPoint } from '../../core/types';
+import { SPORT_INFO, SPORTS, type LatLon, type Sport, type TrackPoint, type Units } from '../../core/types';
 import { EFFORT_INFO, isDone, leftInStep, sayDistance, stepText, workoutSummary, type WorkoutState } from '../../core/workout';
 import { isSocialAvailable } from '../../backend/client';
 import { useQuery } from '../../db/changes';
 import { getRoute } from '../../db/library';
-import { saveSettings, useSettings } from '../../db/settings';
+import { saveSettings, useSettings, type VoiceEvery } from '../../db/settings';
 import { routeProgress } from '../../features/routes';
 import { askForNotifications } from '../../recording/permissions';
 import * as recorder from '../../recording/recorder';
@@ -62,6 +62,7 @@ function Ready({ routeId, workoutId }: { routeId?: string; workoutId?: string })
   const settings = useSettings();
   const workout = workoutId ? findWorkout(workoutId) : null;
   const [asking, setAsking] = useState(false);
+  const [counting, setCounting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [here, setHere] = useState<LatLon | null>(null);
   const route = useQuery(`route:${routeId ?? ''}`, ['route'], async () => (routeId ? getRoute(routeId) : null)).data;
@@ -77,6 +78,12 @@ function Ready({ routeId, workoutId }: { routeId?: string; workoutId?: string })
     }).catch(() => undefined);
     return () => { live = false; };
   }, []);
+
+  const go = () => {
+    setAsking(false);
+    if (settings.countdown) setCounting(true);
+    else void begin();
+  };
 
   const begin = async () => {
     setAsking(false);
@@ -114,17 +121,49 @@ function Ready({ routeId, workoutId }: { routeId?: string; workoutId?: string })
         <Choice<Sport> label="Sport" value={settings.lastSport} onChange={(v) => void saveSettings({ lastSport: v })}
           options={SPORTS.map((s) => ({ value: s, label: SPORT_INFO[s].label, icon: SPORT_ICON[s] }))} />
         <Button title={`Start ${SPORT_INFO[settings.lastSport].label.toLowerCase()}`} kind="go" icon="play" busy={busy}
-          onPress={() => (settings.locationExplained ? void begin() : setAsking(true))} style={{ minHeight: 64 }} />
+          onPress={() => (settings.locationExplained ? go() : setAsking(true))} style={{ minHeight: 64 }} />
         {Platform.OS === 'web' ? <Notice kind="warn">In a browser, recording only works while this page is open and the screen is on. Browsers can also delete saved activities, so use this version to try Farlap, not to keep your history.</Notice> : null}
         <Card>
           <ListRow icon="pause-circle-outline" title="Auto-pause" detail={settings.autoPause ? 'On. The timer stops when you stop.' : 'Off'} onPress={() => void saveSettings({ autoPause: !settings.autoPause })} />
-          <ListRow icon="account-voice" title="Spoken updates" detail={settings.voice ? `On, every ${settings.units === 'metric' ? 'kilometre' : 'mile'}` : 'Off'} onPress={() => void saveSettings({ voice: !settings.voice })} />
+          <ListRow icon="account-voice" title="Spoken updates" detail={settings.voice ? `On, ${VOICE_TEXT[settings.voiceEvery](settings.units)}` : 'Off'} onPress={() => void saveSettings({ voice: !settings.voice })} />
           {Platform.OS === 'android' ? <ListRow icon="battery-heart-outline" title="Recording stops by itself?" detail="Some phones close apps to save battery. See how to stop that." onPress={() => router.push('/battery-help' as Href)} /> : null}
           {isSocialAvailable() ? <ListRow icon="shield-account-outline" title="Safety link" detail="Let someone follow this activity live." onPress={() => router.push('/safety' as Href)} /> : null}
         </Card>
       </Screen>
-      <LocationNotice visible={asking} onAccept={() => void begin()} onCancel={() => setAsking(false)} />
+      <LocationNotice visible={asking} onAccept={go} onCancel={() => setAsking(false)} />
+      {counting ? (
+        <Countdown speak={settings.voice || settings.stepVoice} onCancel={() => setCounting(false)}
+          onDone={() => { setCounting(false); void begin(); }} />
+      ) : null}
     </>
+  );
+}
+
+const VOICE_TEXT: Record<VoiceEvery, (u: Units) => string> = {
+  split: (u) => `every ${u === 'metric' ? 'kilometre' : 'mile'}`,
+  half: (u) => `every half ${u === 'metric' ? 'kilometre' : 'mile'}`,
+  min5: () => 'every 5 minutes',
+  min10: () => 'every 10 minutes',
+};
+
+/** Big numbers over the whole screen, one a second, then the recording starts. */
+function Countdown({ speak, onDone, onCancel }: { speak: boolean; onDone: () => void; onCancel: () => void }) {
+  const { c } = useTheme();
+  const [count, setCount] = useState(3);
+  const done = useRef(onDone);
+  useEffect(() => { done.current = onDone; });
+  useEffect(() => {
+    if (speak) Speech.speak(String(count), { language: 'en' });
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    const id = setTimeout(() => (count > 1 ? setCount(count - 1) : done.current()), 1000);
+    return () => clearTimeout(id);
+  }, [count, speak]);
+  return (
+    <View accessibilityViewIsModal style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', gap: space.l }}>
+      <T tone="soft">Starting in</T>
+      <T v="hero" accessibilityLiveRegion="assertive" style={{ fontSize: 120, lineHeight: 132, fontVariant: ['tabular-nums'] }}>{String(count)}</T>
+      <Button title="Cancel" kind="quiet" onPress={onCancel} />
+    </View>
   );
 }
 

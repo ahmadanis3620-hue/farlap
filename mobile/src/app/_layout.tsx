@@ -8,7 +8,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { AppState } from 'react-native';
+import { Appearance, AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { restore as restoreSafetyLink } from '../backend/safety';
@@ -24,6 +24,9 @@ export default function RootLayout() {
   const { c, dark } = useTheme();
   const [fontsReady, fontError] = useFonts({ BricolageGrotesque_600SemiBold, BricolageGrotesque_700Bold });
   const ready = useSettings((s) => s.ready);
+  const appearance = useSettings((s) => s.appearance);
+  // Alerts, pickers and the keyboard follow the choice too. Browsers have no such switch.
+  useEffect(() => { Appearance.setColorScheme?.(appearance === 'system' ? 'auto' : appearance); }, [appearance]);
   const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 

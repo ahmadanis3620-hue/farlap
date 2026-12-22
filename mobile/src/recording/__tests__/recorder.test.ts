@@ -141,6 +141,37 @@ describe('a guided workout', () => {
   });
 });
 
+describe('spoken updates', () => {
+  it('come every km, every half km, or every 5 minutes, as chosen', async () => {
+    const r = await launch();
+    const { saveSettings } = await import('../../db/settings');
+    await r.start('run');
+    await run(700, { fromM: 0, speed: 3 });
+    // About 2.1 km in 700 seconds: two updates by distance.
+    expect(said.filter((t) => / kilometres?\. Time/.test(t))).toHaveLength(2);
+    await r.finish({ privacy: 'private' });
+
+    said.length = 0;
+    await saveSettings({ voiceEvery: 'half' });
+    await r.start('run');
+    await run(700, { fromM: 0, speed: 3 });
+    expect(said.filter((t) => t.includes('Average pace'))).toHaveLength(4);
+    await r.finish({ privacy: 'private' });
+
+    said.length = 0;
+    await saveSettings({ voiceEvery: 'min5' });
+    await r.start('run');
+    await run(700, { fromM: 0, speed: 3 });
+    expect(said).toHaveLength(2);
+    expect(said[0]).toMatch(/Time, 5 minutes\./);
+
+    said.length = 0;
+    await saveSettings({ voice: false });
+    await run(400, { fromM: 2100, speed: 3 });
+    expect(said).toEqual([]);
+  });
+});
+
 describe('reopening after the app was closed', () => {
   it('asks what to do after a long gap, ignores fixes until then, and ends at the last moment seen', async () => {
     let r = await launch();

@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import * as safety from '../backend/safety';
 import '../config/polyfills';
 import { deriveActivity } from '../core/activity';
-import { spokenUpdate } from '../core/format';
+import { spokenSummary, spokenUpdate } from '../core/format';
 import { newId } from '../core/id';
 import { sessionLoad } from '../core/load';
 import { splitLength } from '../core/stats';
@@ -156,7 +156,19 @@ function followWorkout(s: machine.Session): machine.Session {
 }
 
 function announce(s: machine.Session, beforeM: number, beforeMovingS: number): void {
-  const { voice, units } = useSettings.getState();
+  const { voice, units, voiceEvery } = useSettings.getState();
+  if (voiceEvery !== 'split') {
+    if (!voice) return;
+    const t = s.totals;
+    if (voiceEvery === 'half') {
+      const half = splitLength(units) / 2;
+      if (Math.floor(t.distanceM / half) > Math.floor(beforeM / half) && t.distanceM >= half) Speech.speak(spokenSummary(t.distanceM, t.movingS, s.sport, units), { language: 'en' });
+    } else {
+      const every = voiceEvery === 'min5' ? 300 : 600;
+      if (Math.floor(t.movingS / every) > Math.floor(beforeMovingS / every) && t.movingS >= every) Speech.speak(spokenSummary(t.distanceM, t.movingS, s.sport, units), { language: 'en' });
+    }
+    return;
+  }
   const len = splitLength(units);
   const n = Math.floor(s.totals.distanceM / len);
   if (n <= Math.floor(beforeM / len) || n < 1) return;
