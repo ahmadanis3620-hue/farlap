@@ -1,16 +1,21 @@
 import { Camera, GeoJSONSource, Layer, Map, type CameraRef } from '@maplibre/maplibre-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { blankStyle, DOT_PAINT, dotsToGeoJSON, LINE_PAINT, linesToGeoJSON, toBox, type MapViewProps } from './map-types';
+import { blankStyle, DOT_PAINT, dotsToGeoJSON, LINE_PAINT, linesToGeoJSON, toBox, type MapDot, type MapLine, type MapViewProps } from './map-types';
 import { useTheme } from './theme';
 
-export function MapView({ lines = [], dots = [], fit, fitKey = '', follow, interactive = true, onPress, style, label }: MapViewProps) {
+const NO_LINES: readonly MapLine[] = [];
+const NO_DOTS: readonly MapDot[] = [];
+
+export function MapView({ lines = NO_LINES, liveLines = NO_LINES, dots = NO_DOTS, fit, fitKey = '', follow, interactive = true, onPress, style, label }: MapViewProps) {
   const { c, mapStyle } = useTheme();
   const camera = useRef<CameraRef>(null);
   const [offline, setOffline] = useState(false);
   const plain = useMemo(() => blankStyle(c.sunken), [c.sunken]);
-  const lineData = useMemo(() => linesToGeoJSON(lines, c.route), [lines, c.route]);
-  const dotData = useMemo(() => dotsToGeoJSON(dots, c.go), [dots, c.go]);
+  // Text made once per change. The map library would otherwise turn the data into text on every render.
+  const lineData = useMemo(() => JSON.stringify(linesToGeoJSON(lines, c.route)), [lines, c.route]);
+  const liveData = useMemo(() => JSON.stringify(linesToGeoJSON(liveLines, c.route)), [liveLines, c.route]);
+  const dotData = useMemo(() => JSON.stringify(dotsToGeoJSON(dots, c.go)), [dots, c.go]);
   const hasFit = fit != null;
 
   useEffect(() => {
@@ -36,6 +41,10 @@ export function MapView({ lines = [], dots = [], fit, fitKey = '', follow, inter
         <GeoJSONSource id="lines" data={lineData}>
           <Layer id="lines-solid" type="line" filter={['==', ['get', 'dashed'], 0]} layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ ...LINE_PAINT } as never} />
           <Layer id="lines-dashed" type="line" filter={['==', ['get', 'dashed'], 1]} paint={{ ...LINE_PAINT, 'line-dasharray': [2, 1.5] } as never} />
+        </GeoJSONSource>
+        <GeoJSONSource id="live" data={liveData}>
+          <Layer id="live-solid" type="line" filter={['==', ['get', 'dashed'], 0]} layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ ...LINE_PAINT } as never} />
+          <Layer id="live-dashed" type="line" filter={['==', ['get', 'dashed'], 1]} paint={{ ...LINE_PAINT, 'line-dasharray': [2, 1.5] } as never} />
         </GeoJSONSource>
         <GeoJSONSource id="dots" data={dotData}>
           <Layer id="dots-circle" type="circle" paint={{ ...DOT_PAINT } as never} />

@@ -163,6 +163,33 @@ describe('filter', () => {
     }
     expect(seen).toEqual(['jump', 'jump', 'jump', 'jump', 'keep', 'keep']);
   });
+  it('notices a stop, and when and where they set off again', () => {
+    const r = rng(9);
+    let s = newFilterState();
+    const stops: number[] = [];
+    const starts: { t: number; north: number }[] = [];
+    const north = (i: number) => (i < 60 ? i * 1.3 : i < 180 ? 78 : 78 + (i - 180) * 1.3);
+    for (let i = 0; i < 240; i++) {
+      const j = judge(s, { t: T0 + i * 1000, ...at(north(i) + (r() - 0.5), r() - 0.5), acc: 5, leg: 0 }, 'walk');
+      s = j.state;
+      if (j.stopped) stops.push((j.stopped.since - T0) / 1000);
+      if (j.setOff) starts.push({ t: (j.setOff.t - T0) / 1000, north: (j.setOff.from.lat - at(0).lat) * 111_195 });
+    }
+    expect(stops).toHaveLength(1);
+    // It stopped where the last point was stored, a few seconds after arriving at most.
+    expect(stops[0]).toBeGreaterThan(50);
+    expect(stops[0]).toBeLessThan(70);
+    expect(starts).toHaveLength(1);
+    expect(starts[0]!.t).toBeGreaterThan(175);
+    expect(starts[0]!.t).toBeLessThan(190);
+    expect(Math.abs(starts[0]!.north - 78)).toBeLessThan(8);
+  });
+  it('carries on from a state saved by the older version', () => {
+    const old = { last: { t: T0, ...at(0), acc: 5, leg: 0 }, jumps: 0 };
+    const j = judge(old, { t: T0 + 1000, ...at(4), acc: 5, leg: 0 }, 'run');
+    expect(j.verdict).toBe('keep');
+    expect(j.state.recent).toHaveLength(1);
+  });
 });
 
 describe('storage and text', () => {

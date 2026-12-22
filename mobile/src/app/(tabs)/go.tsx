@@ -3,14 +3,15 @@ import * as Haptics from 'expo-haptics';
 import * as Location from 'expo-location';
 import * as Speech from 'expo-speech';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Linking, Platform, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, AppState, Linking, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MAX_ACCURACY_M } from '../../core/filter';
 import { formatClimb, formatDuration, speedParts } from '../../core/format';
 import { boundsOf, decodePolyline } from '../../core/geo';
 import { KM, MILE } from '../../core/stats';
 import { SPORT_INFO, SPORTS, type LatLon, type Sport, type TrackPoint } from '../../core/types';
+import { isSocialAvailable } from '../../backend/client';
 import { useQuery } from '../../db/changes';
 import { getRoute } from '../../db/library';
 import { saveSettings, useSettings } from '../../db/settings';
@@ -18,7 +19,8 @@ import { routeProgress } from '../../features/routes';
 import { askForNotifications } from '../../recording/permissions';
 import * as recorder from '../../recording/recorder';
 import { useRecorder } from '../../recording/recorder';
-import { activeSeconds } from '../../recording/session';
+import { activeSeconds, type Session } from '../../recording/session';
+import { useShown } from '../../recording/shown';
 import { hasLocationPermission, type StartProblem } from '../../recording/source';
 import { Button, Card, Choice, Icon, ListRow, Notice, Row, Screen, Stat, T } from '../../ui/kit';
 import { LocationNotice } from '../../ui/LocationNotice';
@@ -31,16 +33,23 @@ const BACK_ON_ROUTE_M = 25;
 
 export default function Go() {
   const { route: routeId } = useLocalSearchParams<{ route?: string }>();
-  const active = useRecorder((s) => s.session != null);
-  const recovered = useRecorder((s) => s.recovered);
-  if (active && recovered) return <Recovered />;
-  return active ? <Live routeId={routeId} /> : <Ready routeId={routeId} />;
+  // Read from the copy that stands still while the app is in the background. See recording/shown.ts.
+  const session = useShown((s) => s.session);
+  const recovered = useShown((s) => s.recovered);
+  if (session && recovered) return <Recovered session={session} />;
+  return session ? <Live routeId={routeId} session={session} /> : <Ready routeId={routeId} />;
 }
+
+const openSettings = () => void Linking.openSettings();
 
 function explain(problem: StartProblem): void {
   if (problem === 'permission') {
     Alert.alert('Location is turned off for Farlap', 'Recording needs location access. You can allow it in the phone settings.', [
-      { text: 'Not now', style: 'cancel' }, { text: 'Open settings', onPress: () => void Linking.openSettings() },
+      { text: 'Not now', style: 'cancel' }, { text: 'Open settings', onPress: openSettings },
+    ]);
+  } else if (problem === 'approximate') {
+    Alert.alert('Precise location is off', 'Farlap can only record a route with precise location. You can turn it on in the phone settings, then try again.', [
+      { text: 'Not now', style: 'cancel' }, { text: 'Open settings', onPress: openSettings },
     ]);
   } else if (problem === 'services_off') {
     Alert.alert('Location is off on this phone', 'Turn on location in the quick settings, then tap Start again.');
@@ -100,23 +109,12 @@ function Ready({ routeId }: { routeId?: string }) {
           <ListRow icon="pause-circle-outline" title="Auto-pause" detail={settings.autoPause ? 'On. The timer stops when you stop.' : 'Off'} onPress={() => void saveSettings({ autoPause: !settings.autoPause })} />
           <ListRow icon="account-voice" title="Spoken updates" detail={settings.voice ? `On, every ${settings.units === 'metric' ? 'kilometre' : 'mile'}` : 'Off'} onPress={() => void saveSettings({ voice: !settings.voice })} />
           {Platform.OS === 'android' ? <ListRow icon="battery-heart-outline" title="Recording stops by itself?" detail="Some phones close apps to save battery. See how to stop that." onPress={() => router.push('/battery-help' as Href)} /> : null}
-          <ListRow icon="shield-account-outline" title="Safety link" detail="Let someone follow this activity live." onPress={() => router.push('/safety' as Href)} />
+          {isSocialAvailable() ? <ListRow icon="shield-account-outline" title="Safety link" detail="Let someone follow this activity live." onPress={() => router.push('/safety' as Href)} /> : null}
         </Card>
       </Screen>
       <LocationNotice visible={asking} onAccept={() => void begin()} onCancel={() => setAsking(false)} />
     </>
   );
-}
-
-/** Splits points into one line per leg, so pauses are not drawn. */
-function legsOf(points: readonly TrackPoint[]): TrackPoint[][] {
-  const out: TrackPoint[][] = [];
-  for (const p of points) {
-    const last = out[out.length - 1];
-    if (last && last[0]!.leg === p.leg) last.push(p);
-    else out.push([p]);
-  }
-  return out;
 }
 
 function useNow(running: boolean): number {
@@ -129,15 +127,34 @@ function useNow(running: boolean): number {
   return now;
 }
 
-function Live({ routeId }: { routeId?: string }) {
+/** Why no route is being recorded, with a way to fix it. */
+function LocationProblem() {
+  const location = useShown((s) => s.location);
+  if (location !== 'permission' && location !== 'approximate') return null;
+  return (
+    <View style={{ gap: space.s }}>
+      <Notice kind="bad">
+        {location === 'permission'
+          ? 'Location is turned off for Farlap, so no route is being recorded. The timer is still running.'
+          : 'Precise location is off, so no route can be recorded. The timer is still running.'}
+      </Notice>
+      <Button title="Open settings" kind="quiet" icon="cog-outline" style={{ minHeight: 40 }} onPress={openSettings} />
+    </View>
+  );
+}
+
+function Live({ routeId, session }: { routeId?: string; session: Session }) {
   const { c } = useTheme();
   const inset = useSafeAreaInsets();
-  const session = useRecorder((s) => s.session)!;
-  const points = useRecorder((s) => s.points);
-  const lastFix = useRecorder((s) => s.lastFix);
-  const problem = useRecorder((s) => s.problem);
-  const { units, keepAwake, voice } = useSettings();
-  const now = useNow(true);
+  const open = useShown((s) => s.open);
+  const trail = useShown((s) => s.trail);
+  const last = useShown((s) => s.last);
+  const lastFix = useShown((s) => s.lastFix);
+  const lastFixAt = useShown((s) => s.lastFixAt);
+  const problem = useShown((s) => s.problem);
+  const { units, keepAwake } = useSettings();
+  // Nothing on this screen changes while the app is in the background.
+  const now = useNow(open);
   const route = useQuery(`route:${routeId ?? ''}`, ['route'], async () => (routeId ? getRoute(routeId) : null)).data;
   const plan = useMemo(() => (route ? decodePolyline(route.line) : null), [route]);
 
@@ -146,40 +163,45 @@ function Live({ routeId }: { routeId?: string }) {
     void activateKeepAwakeAsync('recording');
     return () => { void deactivateKeepAwake('recording'); };
   }, [keepAwake]);
+  useEffect(() => { void recorder.checkLocation().catch(() => undefined); }, []);
 
-  const last = points[points.length - 1];
-  const offRoute = useOffRoute(plan, last, voice);
+  const offRoute = useOffRoute(plan);
+  // The older part of the route reaches the map once per hundred points, the newest part with every point.
   const lines = useMemo(() => [
     ...(plan ? [{ id: 'plan', pieces: [plan], dashed: true, opacity: 0.6 }] : []),
-    { id: 'track', pieces: legsOf(points), color: c.go, width: 5 },
-  ], [plan, points, c.go]);
+    { id: 'track', pieces: trail.head, color: c.go, width: 5 },
+  ], [plan, trail.head, c.go]);
+  const liveLines = useMemo(() => [{ id: 'track-new', pieces: trail.tail, color: c.go, width: 5 }], [trail.tail, c.go]);
   const follow = useMemo(() => (last ? { lat: last.lat, lon: last.lon } : null), [last]);
+  const dots = useMemo(() => (follow ? [{ id: 'me', ...follow, radius: 8 }] : []), [follow]);
 
   const t = session.totals;
   const per = units === 'metric' ? KM : MILE;
   const speed = speedParts(session.phase === 'recording' ? t.speed : 0, session.sport, units);
   const average = speedParts(t.movingS > 0 ? t.distanceM / t.movingS : 0, session.sport, units);
   const paused = session.phase === 'paused';
-  const waiting = !lastFix || now - lastFix.t > 15_000;
-  const weak = !waiting && (lastFix.acc ?? 0) > MAX_ACCURACY_M;
+  // Judged by when the last fix arrived, so a phone clock that is off does not matter.
+  const waiting = lastFixAt == null || now - lastFixAt > 15_000;
+  const weak = !waiting && (lastFix?.acc ?? 0) > MAX_ACCURACY_M;
   const status = paused ? 'Paused' : session.phase === 'auto_paused' ? 'Auto-paused. Move to continue.'
     : waiting ? 'Looking for GPS. The timer is running.' : weak ? 'Weak GPS. Distance waits for a better signal.' : 'Recording';
   const lapS = session.laps.length ? (now - session.laps[session.laps.length - 1]!) / 1000 : null;
 
   const act = (work: () => Promise<unknown>) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
-    void work();
+    void work().catch((e: unknown) => Alert.alert('That did not work', `Try again in a moment. (${e instanceof Error ? e.message : String(e)})`));
   };
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: inset.top }}>
-      <MapView label="Map of your route so far" style={{ flex: 1, minHeight: 140 }} lines={lines} follow={follow} dots={follow ? [{ id: 'me', ...follow, radius: 8 }] : []} />
+      <MapView label="Map of your route so far" style={{ flex: 1, minHeight: 140 }} lines={lines} liveLines={liveLines} follow={follow} dots={dots} />
       <View style={{ padding: space.l, gap: space.m, backgroundColor: c.card, borderTopLeftRadius: radius.l, borderTopRightRadius: radius.l, marginTop: -radius.l }}>
         <Row gap={space.s} style={{ justifyContent: 'center' }}>
           <Icon name={paused ? 'pause' : waiting || weak ? 'crosshairs-question' : 'crosshairs-gps'} size={18} tone={paused || waiting || weak ? 'warn' : 'go'} />
           <T v="small" tone="soft" accessibilityLiveRegion="polite">{status}</T>
         </Row>
         {problem ? <Notice kind="bad">The phone could not save the last few points. Free up some storage. Farlap keeps trying.</Notice> : null}
+        <LocationProblem />
         {offRoute ? <Notice kind="warn">You are {Math.round(offRoute)} m away from the planned route.</Notice> : null}
         <T v="hero" center accessibilityLabel={`Time ${formatDuration(activeSeconds(session, now))}`} style={{ fontVariant: ['tabular-nums'], fontSize: 52, lineHeight: 60 }}>
           {formatDuration(Math.floor(activeSeconds(session, now)))}
@@ -205,38 +227,59 @@ function Live({ routeId }: { routeId?: string }) {
             <Button title="Pause" icon="pause" style={{ flex: 1, minHeight: 60 }} onPress={() => act(recorder.pause)} />
           </Row>
         )}
+        {isSocialAvailable() ? (
+          <Button title="Safety link" kind="quiet" icon="shield-account-outline" style={{ minHeight: 40 }} onPress={() => router.push('/safety' as Href)} />
+        ) : null}
       </View>
     </View>
   );
 }
 
-/** Returns the distance from the planned route while the person is off it, or null. */
-function useOffRoute(plan: LatLon[] | null, last: TrackPoint | undefined, voice: boolean): number | null {
+/**
+ * Returns the distance from the planned route while the person is off it, or null.
+ * It follows the recorder directly, so the spoken warning also comes with the
+ * screen off, but it only changes the screen while the app is open.
+ */
+function useOffRoute(plan: LatLon[] | null): number | null {
   const [away, setAway] = useState<number | null>(null);
-  const state = useRef<{ off: boolean; count: number; doneM: number | undefined }>({ off: false, count: 0, doneM: undefined });
-  useEffect(() => { state.current = { off: false, count: 0, doneM: undefined }; }, [plan]);
   useEffect(() => {
-    if (!plan || plan.length < 2 || !last) return;
-    const s = state.current;
-    const p = routeProgress(plan, last, s.doneM);
-    s.doneM = p.doneM;
-    const limit = s.off ? BACK_ON_ROUTE_M : OFF_ROUTE_M;
-    // Three points in a row, so one bad GPS reading does not cause a warning.
-    s.count = p.offRouteM > limit ? s.count + 1 : 0;
-    const off = s.off ? p.offRouteM > BACK_ON_ROUTE_M : s.count >= 3;
-    if (off !== s.off) {
-      s.off = off;
-      if (voice) Speech.speak(off ? 'You have left the route.' : 'Back on the route.', { language: 'en' });
-      void Haptics.notificationAsync(off ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-    }
-    setAway(off ? p.offRouteM : null);
-  }, [plan, last, voice]);
+    if (!plan || plan.length < 2) return;
+    const s = { off: false, count: 0, doneM: undefined as number | undefined, away: null as number | null };
+    const before = useRecorder.getState().points;
+    let seen: TrackPoint | undefined = before[before.length - 1];
+    const show = () => { if (AppState.currentState === 'active') setAway(s.away); };
+    const check = (last: TrackPoint) => {
+      const p = routeProgress(plan, last, s.doneM);
+      s.doneM = p.doneM;
+      const limit = s.off ? BACK_ON_ROUTE_M : OFF_ROUTE_M;
+      // Three points in a row, so one bad GPS reading does not cause a warning.
+      s.count = p.offRouteM > limit ? s.count + 1 : 0;
+      const off = s.off ? p.offRouteM > BACK_ON_ROUTE_M : s.count >= 3;
+      if (off !== s.off) {
+        s.off = off;
+        if (useSettings.getState().voice) Speech.speak(off ? 'You have left the route.' : 'Back on the route.', { language: 'en' });
+        void Haptics.notificationAsync(off ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      }
+      s.away = off ? p.offRouteM : null;
+      show();
+    };
+    const stopPoints = useRecorder.subscribe((r) => {
+      const last = r.points[r.points.length - 1];
+      if (!last || last === seen) return;
+      seen = last;
+      check(last);
+    });
+    const stopApp = AppState.addEventListener('change', show);
+    return () => {
+      stopPoints();
+      stopApp.remove();
+    };
+  }, [plan]);
   return plan ? away : null;
 }
 
 /** Shown when the app was closed in the middle of a recording. */
-function Recovered() {
-  const session = useRecorder((s) => s.session)!;
+function Recovered({ session }: { session: Session }) {
   const { units } = useSettings();
   const per = units === 'metric' ? KM : MILE;
   return (

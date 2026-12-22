@@ -3,6 +3,7 @@
  * This uses the browser directly, because expo-location 58 sends updates under the
  * browser's own watch number, which in Safari's engine never reach the listener.
  */
+import { heightOf } from './fix';
 import type { RawFix } from './session';
 import type { FixHandler, StartProblem } from './source';
 
@@ -16,7 +17,7 @@ let watch: number | null = null;
 export function toFix(p: Pick<GeolocationPosition, 'coords' | 'timestamp'>, now = Date.now()): RawFix {
   // Some browsers count from another year or in another unit. Then the time it arrived is the best guess.
   const t = Math.abs(p.timestamp - now) < DAY_MS ? Math.round(p.timestamp) : now;
-  return { t, lat: p.coords.latitude, lon: p.coords.longitude, ele: p.coords.altitude, acc: p.coords.accuracy };
+  return { t, lat: p.coords.latitude, lon: p.coords.longitude, ele: heightOf(p.coords.altitude, p.coords.altitudeAccuracy), acc: p.coords.accuracy };
 }
 
 export function defineRecordingTask(h: FixHandler): void { handler = h; }
@@ -36,6 +37,15 @@ export async function hasLocationPermission(): Promise<boolean> {
     return (await navigator.permissions.query({ name: 'geolocation' })).state === 'granted';
   } catch {
     return false;
+  }
+}
+
+/** Why recording cannot get a route right now, without asking anything. Not asked yet is no problem. */
+export async function locationProblem(): Promise<StartProblem> {
+  try {
+    return (await navigator.permissions.query({ name: 'geolocation' })).state === 'denied' ? 'permission' : null;
+  } catch {
+    return null;
   }
 }
 

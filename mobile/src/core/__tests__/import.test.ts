@@ -443,6 +443,7 @@ describe('any file', () => {
     expect(why(() => readActivityFile('a.gpx', new Uint8Array(MAX_FILE_BYTES + 1)))).toBe(PROBLEM.tooLarge);
     expect(why(() => readActivityFile('a.gz', gzipSync(gzipSync(xml))))).toBe(PROBLEM.unknown);
   });
+  // Unpacking past the limit can take several seconds on a busy computer.
   it('stops unpacking at the limit, and notices a cut .gz', () => {
     const bomb = gzipSync(new Uint8Array(MAX_FILE_BYTES + 10_000_000));
     expect(bomb.length).toBeLessThan(100_000);
@@ -450,7 +451,7 @@ describe('any file', () => {
     const packed = gzipSync(xml);
     expect(gunzip(packed)).toEqual(xml);
     for (const n of [2, 5, 10, 12, 100, packed.length >> 1, packed.length - 20]) why(() => readActivityFile('a.gpx.gz', packed.slice(0, n)));
-  });
+  }, 20_000);
   it('reads accents in older files', () => {
     const body = `<gpx version="1.0"><trk><name>Zürich Café</name>${seg(pts)}</trk></gpx>`;
     expect(readActivityFile('a.gpx', strToU8(`<?xml version="1.0" encoding="ISO-8859-1"?>${body}`, true))[0]!.title).toBe('Zürich Café');

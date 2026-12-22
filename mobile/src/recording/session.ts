@@ -2,10 +2,9 @@
  * The recording state machine. Pure logic with no phone APIs, so it can be
  * tested, and so the same code runs in the background task and on screen.
  */
-import { judge, newFilterState, noiseOf, type FilterState } from '../core/filter';
-import { distance } from '../core/geo';
+import { judge, newFilterState, type FilterState, type Judgement } from '../core/filter';
 import { addPoint, newTotals, type Totals } from '../core/stats';
-import { SPORT_INFO, type Sport, type TrackPoint } from '../core/types';
+import type { Sport, TrackPoint } from '../core/types';
 
 export type Phase = 'recording' | 'auto_paused' | 'paused';
 
@@ -21,27 +20,34 @@ export interface Session {
   pauseStartedAt: number | null;
   /** Times at which the person pressed Lap. */
   laps: number[];
+  /** Also holds where the person stands during an auto-pause. */
   filter: FilterState;
   totals: Totals;
-  /** Where the person stopped, used to notice movement during an auto-pause. */
-  idleFrom: TrackPoint | null;
-  /** Last time they were still close to that place. */
-  idleNearT: number | null;
-  stillSince: number | null;
+  /** Kept only so sessions saved by older versions still load. */
+  idleFrom?: TrackPoint | null;
+  idleNearT?: number | null;
+  stillSince?: number | null;
+  /** The last moment, on the phone's clock, the recording was known to be running. */
+  seenAt?: number;
+  /** The recording stopped without the person asking. Fixes are ignored until they continue or finish. */
+  interrupted?: boolean;
+  /** How far the phone's clock is ahead of the GPS clock, in ms, and the recent delays it was taken from. */
+  clock?: { offset: number; delays: number[] };
 }
 
 export type RawFix = Omit<TrackPoint, 'leg'>;
 
-/** Shortest time standing still before auto-pause starts, in seconds. */
-const STILL_S = 8;
-/** Shortest movement that ends an auto-pause, in metres. */
-const RESUME_M = 8;
+/** Clocks that differ by less than this are taken to agree, in ms. Fixes always arrive a little late. */
+const CLOCK_SLACK_MS = 3000;
+/** After a restart while someone looks at the screen, a longer gap than this asks them what to do, in seconds. */
+export const OPEN_GAP_S = 60;
+/** After a restart in the background, a longer gap than this stops the recording, in seconds. */
+export const BACKGROUND_GAP_S = 30 * 60;
 
 export function startSession(id: string, sport: Sport, now: number, autoPause: boolean): Session {
   return {
     id, sport, startedAt: now, phase: 'recording', autoPause, leg: 0, pausedMs: 0,
-    pauseStartedAt: null, laps: [], filter: newFilterState(), totals: newTotals(),
-    idleFrom: null, idleNearT: null, stillSince: null,
+    pauseStartedAt: null, laps: [], filter: newFilterState(), totals: newTotals(), seenAt: now,
   };
 }
 
@@ -51,75 +57,88 @@ export interface FixResult {
   points: TrackPoint[];
 }
 
+/**
+ * Takes a batch of fixes as it arrives from the phone at time now.
+ *
+ * Fixes carry the GPS clock and everything else uses the phone's clock, which can
+ * be minutes or hours off. The newest fix of each batch arrived a moment after it
+ * was taken, so the gap between the two clocks is the smallest recent delay, and
+ * it is added to every fix. A single late batch does not move it. Until two
+ * batches agree on a large gap, fixes are held back, because one stale cached fix
+ * looks just like a wrong clock.
+ */
+export function onFixes(s: Session, fixes: readonly RawFix[], now: number): FixResult {
+  if (!fixes.length || s.interrupted) return { session: s, points: [] };
+  const newest = Math.max(...fixes.map((f) => f.t));
+  if (!Number.isFinite(newest)) return { session: s, points: [] };
+  const delays = [...(s.clock?.delays ?? []), now - newest].slice(-3);
+  const sorted = [...delays].sort((a, b) => a - b);
+  const typical = sorted[(sorted.length - 1) >> 1]!;
+  const offset = Math.abs(typical) > CLOCK_SLACK_MS ? Math.round(typical) : 0;
+  let session: Session = { ...s, clock: { offset, delays }, seenAt: now };
+  if (offset !== 0 && delays.length < 2) return { session, points: [] };
+  const points: TrackPoint[] = [];
+  for (const f of fixes) {
+    const r = onFix(session, offset ? { ...f, t: f.t + offset } : f);
+    session = r.session;
+    points.push(...r.points);
+  }
+  return { session, points };
+}
+
 export function onFix(s: Session, fix: RawFix): FixResult {
-  if (s.phase === 'paused') return { session: s, points: [] };
+  if (s.phase === 'paused' || s.interrupted) return { session: s, points: [] };
   // Phones may hand over a cached fix from before the start.
   if (fix.t < s.startedAt) return { session: s, points: [] };
-
-  if (s.phase === 'auto_paused') {
-    const p: TrackPoint = { ...fix, leg: s.leg };
-    const probe = judge({ last: s.idleFrom, jumps: 0 }, p, s.sport);
-    if (!['keep', 'jitter', 'idle'].includes(probe.verdict)) return { session: s, points: [] };
-    if (!s.idleFrom) return { session: { ...s, idleFrom: p, idleNearT: p.t }, points: [] };
-    const away = distance(s.idleFrom, p);
-    const limit = Math.max(RESUME_M, noiseOf(p.acc) * 1.5);
-    if (away < limit) {
-      return { session: away < limit / 2 ? { ...s, idleNearT: p.t } : s, points: [] };
-    }
-    // They set off a few seconds ago. Start the new leg where and when that
-    // happened, so the first metres after every stop are not lost.
-    const from = s.idleFrom;
-    const leftAt = Math.min(s.idleNearT ?? from.t, p.t - 1);
-    const first = accept(resume(s, leftAt), { ...from, t: leftAt });
-    const second = accept(first.session, fix);
-    return { session: second.session, points: [...first.points, ...second.points] };
-  }
-  return accept(s, fix);
-}
-
-function accept(s: Session, fix: RawFix): FixResult {
   const p: TrackPoint = { ...fix, leg: s.leg };
-  const { verdict, state } = judge(s.filter, p, s.sport);
-  if (verdict === 'idle') p.still = true;
-  if (verdict !== 'keep' && verdict !== 'idle') {
-    // Jitter means the phone is reporting but the person is not moving.
-    const next = verdict === 'jitter' ? noteStill({ ...s, filter: state }, fix) : { ...s, filter: state };
-    return { session: next, points: [] };
+  if (s.phase === 'auto_paused') {
+    // After a restart, or in a session from an older version, the stop has no place yet: it is here.
+    const filter = s.filter.rest ? s.filter : { ...s.filter, rest: { lat: p.lat, lon: p.lon, since: p.t, nearT: p.t, go: 0 } };
+    const j = judge(filter, p, s.sport);
+    // Nothing is stored until they set off. The filter keeps watching the place.
+    if (!j.setOff) return { session: { ...s, filter: { ...j.state, last: s.filter.last } }, points: [] };
+    return start(resume(s, j.setOff.t), j, fix);
   }
-  const before = s.totals.last;
-  const next: Session = { ...s, filter: state, totals: addPoint(s.totals, p, s.sport) };
-  const dt = before && before.leg === p.leg ? (p.t - before.t) / 1000 : 0;
-  const slow = p.still || before != null && dt > 0 && distance(before, p) / dt < SPORT_INFO[s.sport].stopSpeed;
-  return { session: slow ? noteStill(next, fix) : { ...next, stillSince: null }, points: [p] };
+  const j = judge(s.filter, p, s.sport);
+  if (j.verdict !== 'keep' && j.verdict !== 'idle') {
+    const next = { ...s, filter: j.state };
+    return { session: j.stopped ? stop(next, j.stopped.since) : next, points: [] };
+  }
+  if (j.setOff) return start(s, j, fix);
+  const q: TrackPoint = { ...(j.point ?? p), leg: s.leg };
+  if (j.state.rest) q.still = true;
+  const next: Session = { ...s, filter: j.state, totals: addPoint(s.totals, q, s.sport) };
+  return { session: j.stopped ? stop(next, j.stopped.since) : next, points: [q] };
 }
 
-function noteStill(s: Session, fix: RawFix): Session {
-  // Standing still began at the last stored point, not at this fix.
-  const since = s.stillSince ?? s.totals.last?.t ?? fix.t;
-  // Someone moving at the slowest counted speed needs this long to get clear of
-  // the noise. Pausing any sooner would cut off slow walkers and climbers.
-  const wait = Math.max(STILL_S, (noiseOf(fix.acc) / SPORT_INFO[s.sport].stopSpeed) * 1.2);
-  if (!s.autoPause || (fix.t - since) / 1000 < wait) return { ...s, stillSince: since };
-  return {
-    ...s, phase: 'auto_paused', pauseStartedAt: since, stillSince: null,
-    // The last stored point is where they stopped.
-    idleFrom: s.totals.last ?? { ...fix, leg: s.leg }, idleNearT: fix.t, totals: { ...s.totals, speed: 0 },
-  };
+/** They set off from a stop: the way from where they stood counts. */
+function start(s: Session, j: Judgement, fix: RawFix): FixResult {
+  const off = j.setOff!;
+  const from: TrackPoint = { ...fix, ...off.from, t: off.t, leg: s.leg, still: true };
+  const p: TrackPoint = { ...(j.point ?? fix), leg: s.leg };
+  if (p.t <= from.t) p.t = from.t + 1;
+  const way = off.way.filter((q) => q.t > from.t && q.t < p.t).map((q) => ({ ...q, leg: s.leg }));
+  const points = [from, ...way, p];
+  let totals = s.totals;
+  for (const q of points) totals = addPoint(totals, q, s.sport);
+  return { session: { ...s, filter: { ...j.state, last: p }, totals }, points };
+}
+
+function stop(s: Session, since: number): Session {
+  if (!s.autoPause || s.phase !== 'recording') return s;
+  return { ...s, phase: 'auto_paused', pauseStartedAt: since, totals: { ...s.totals, speed: 0 } };
 }
 
 export function pause(s: Session, now: number): Session {
   if (s.phase === 'paused') return s;
-  return {
-    ...s, phase: 'paused', pauseStartedAt: s.pauseStartedAt ?? now, idleFrom: null, idleNearT: null,
-    stillSince: null, totals: { ...s.totals, speed: 0 },
-  };
+  return { ...s, phase: 'paused', pauseStartedAt: s.pauseStartedAt ?? now, totals: { ...s.totals, speed: 0 } };
 }
 
 /** Ends any pause. Starting a new leg keeps the gap out of distance and moving time. */
 export function resume(s: Session, now: number): Session {
-  if (s.phase === 'recording') return s;
+  if (s.phase === 'recording') return s.interrupted ? { ...s, interrupted: false } : s;
   return {
-    ...s, phase: 'recording', leg: s.leg + 1, stillSince: null, idleFrom: null, idleNearT: null,
+    ...s, phase: 'recording', leg: s.leg + 1, interrupted: false, filter: { ...s.filter, rest: null, recent: [], quiet: 0 },
     pausedMs: s.pausedMs + Math.max(0, now - (s.pauseStartedAt ?? now)), pauseStartedAt: null,
   };
 }
@@ -134,4 +153,38 @@ export function lap(s: Session, now: number): Session {
 export function activeSeconds(s: Session, now: number): number {
   const open = s.pauseStartedAt != null ? Math.max(0, now - s.pauseStartedAt) : 0;
   return Math.max(0, (now - s.startedAt - s.pausedMs - open) / 1000);
+}
+
+/** When the recording ends if it is finished now. A paused or interrupted one ended when it stopped. */
+export const endOf = (s: Session, now: number): number => s.pauseStartedAt ?? now;
+
+/** The last moment the recording is known to have been running. */
+export function lastSeen(s: Session): number {
+  const recent = s.filter.recent ?? [];
+  return Math.max(
+    s.startedAt, s.seenAt ?? 0, s.totals.last?.t ?? 0, s.filter.last?.t ?? 0, recent[recent.length - 1]?.t ?? 0,
+    s.idleNearT ?? 0, s.laps[s.laps.length - 1] ?? 0,
+  );
+}
+
+/**
+ * A saved session found by a new app process, at time now.
+ *
+ * Whatever happened in between was not recorded, so nothing is ever drawn across
+ * the gap or counted as moving. If the recording is no longer running, or the
+ * gap is long, it is closed at the last moment it was seen and the person decides
+ * whether to continue: after OPEN_GAP_S when they opened the app themselves, after
+ * BACKGROUND_GAP_S when the phone restarted it in the background to deliver
+ * locations, since nobody is looking then and a short gap is just lost signal.
+ * A shorter gap carries on in a new leg without asking. An auto-pause waits for
+ * them to set off from wherever the first new fix finds them.
+ */
+export function reopen(s: Session, now: number, o: { looking: boolean; sourceRunning: boolean }): Session {
+  if (s.phase === 'paused' || s.interrupted) return s;
+  const seen = lastSeen(s);
+  const limit = o.looking ? OPEN_GAP_S : BACKGROUND_GAP_S;
+  if (!o.sourceRunning || now - seen > limit * 1000) return { ...pause(s, seen), interrupted: true };
+  const filter: FilterState = { ...s.filter, recent: [], rest: null, quiet: 0, jumps: 0 };
+  if (s.phase === 'auto_paused') return { ...s, filter, seenAt: now };
+  return { ...s, leg: s.leg + 1, filter, seenAt: now };
 }

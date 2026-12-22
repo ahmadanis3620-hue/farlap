@@ -88,3 +88,91 @@ describe('recording session', () => {
     expect(s.laps).toEqual([T0 + 10_000]);
   });
 });
+
+describe('reopening a saved session', () => {
+  const ran = (autoPause = true) => play(m.startSession('x', 'run', T0, autoPause), 120, (i) => at(i * 3), 0).s;
+  const lastT = T0 + 119_000;
+
+  it('closes a long gap at the last moment seen and waits for the person', () => {
+    const s = m.reopen(ran(), lastT + 3 * 3600_000, { looking: true, sourceRunning: true });
+    expect(s.interrupted).toBe(true);
+    expect(s.phase).toBe('paused');
+    expect(s.pauseStartedAt).toBe(lastT);
+    expect(m.endOf(s, lastT + 3 * 3600_000)).toBe(lastT);
+    expect(m.onFix(s, { t: lastT + 3 * 3600_000, ...at(20_000), acc: 5 }).points).toEqual([]);
+    const back = m.resume(s, lastT + 3 * 3600_000);
+    expect(back.interrupted).toBe(false);
+    expect(back.leg).toBe(1);
+    expect(m.activeSeconds(back, lastT + 3 * 3600_000)).toBeCloseTo(119, 0);
+  });
+  it('waits for the person when GPS is not running, however short the gap', () => {
+    expect(m.reopen(ran(), lastT + 2000, { looking: true, sourceRunning: false }).interrupted).toBe(true);
+  });
+  it('carries on in a new leg after a short gap', () => {
+    const s = m.reopen(ran(), lastT + 30_000, { looking: true, sourceRunning: true });
+    expect(s.interrupted).toBeFalsy();
+    expect(s.phase).toBe('recording');
+    expect(s.leg).toBe(1);
+    const next = play(s, 20, (i) => at(1000 + i * 3), 150);
+    expect(next.s.totals.distanceM - s.totals.distanceM).toBeCloseTo(57, 0);
+  });
+  it('allows a longer gap in the background, where nobody can answer', () => {
+    const gap = lastT + 10 * 60_000;
+    expect(m.reopen(ran(), gap, { looking: true, sourceRunning: true }).interrupted).toBe(true);
+    expect(m.reopen(ran(), gap, { looking: false, sourceRunning: true }).interrupted).toBeFalsy();
+    expect(m.reopen(ran(), lastT + 31 * 60_000, { looking: false, sourceRunning: true }).interrupted).toBe(true);
+  });
+  it('leaves a pause by hand as it was', () => {
+    const p = m.pause(ran(), lastT + 1000);
+    expect(m.reopen(p, lastT + 3600_000, { looking: true, sourceRunning: false })).toBe(p);
+  });
+  it('treats an auto-pause the same way, and never joins the old stop to the new place', () => {
+    const r = rng(2);
+    const stopped = play(ran(), 90, () => at(357 + (r() - 0.5) * 2, (r() - 0.5) * 2), 120).s;
+    expect(stopped.phase).toBe('auto_paused');
+    expect(m.reopen(stopped, T0 + 3600_000, { looking: true, sourceRunning: true }).pauseStartedAt).toBe(stopped.pauseStartedAt);
+    const s = m.reopen(stopped, T0 + 240_000, { looking: true, sourceRunning: true });
+    expect(s.phase).toBe('auto_paused');
+    // They walked 500 m during the gap, then 60 s more.
+    const after = play(s, 60, (i) => at(857 + i * 3), 240).s;
+    expect(after.phase).toBe('recording');
+    expect(after.totals.distanceM - stopped.totals.distanceM).toBeGreaterThan(160);
+    expect(after.totals.distanceM - stopped.totals.distanceM).toBeLessThan(180);
+  });
+  it('loads a session saved by the older version', () => {
+    const old = { ...ran(), filter: { last: null, jumps: 0 }, idleFrom: null, idleNearT: null, stillSince: null } as m.Session;
+    delete (old as Partial<m.Session>).seenAt;
+    const s = play(old, 60, (i) => at(360 + i * 3), 120).s;
+    expect(s.totals.distanceM).toBeGreaterThan(old.totals.distanceM + 170);
+    const paused = { ...old, phase: 'auto_paused' as const, pauseStartedAt: lastT };
+    expect(play(paused, 60, (i) => at(360 + i * 3), 125).s.phase).toBe('recording');
+  });
+});
+
+describe('phone and GPS clocks', () => {
+  const batches = (s: m.Session, n: number, aheadMs: number) => {
+    const points: TrackPoint[] = [];
+    for (let i = 1; i <= n; i++) {
+      const r = m.onFixes(s, [{ t: T0 + i * 1000 - 300 - aheadMs, ...at(i * 3), acc: 5 }], T0 + i * 1000);
+      s = r.session;
+      points.push(...r.points);
+    }
+    return { s, points };
+  };
+  it.each([0, 20_000, 600_000, 3600_000, -600_000])('records the whole run when the phone clock is %i ms ahead', (ahead) => {
+    const { s, points } = batches(m.startSession('x', 'run', T0, true), 1800, ahead);
+    expect(s.totals.distanceM).toBeGreaterThan(1799 * 3 - 10);
+    // Every point is on the phone's clock, like the start, pauses and laps.
+    expect(Math.abs(points[points.length - 1]!.t - (T0 + 1800_000))).toBeLessThan(1000);
+  });
+  it('is not fooled by one late batch or one old cached fix', () => {
+    let s = m.startSession('x', 'run', T0, true);
+    s = m.onFixes(s, [{ t: T0 - 600_000, ...at(-900), acc: 5 }], T0 + 500).session;
+    const r = batches(s, 60, 0);
+    expect(r.s.clock!.offset).toBe(0);
+    expect(r.points[0]!.t).toBeGreaterThan(T0);
+    const late = m.onFixes(r.s, [{ t: T0 + 61_000, ...at(183), acc: 5 }], T0 + 120_000);
+    expect(late.session.clock!.offset).toBe(0);
+    expect(late.points.length).toBeLessThanOrEqual(1);
+  });
+});

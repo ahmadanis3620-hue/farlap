@@ -15,6 +15,11 @@ export interface MapDot extends LatLon { id: string; color?: string; radius?: nu
 
 export interface MapViewProps {
   lines?: readonly MapLine[];
+  /**
+   * Lines that change often, such as the newest part of a route being recorded. They
+   * go to the map on their own, so a change does not send all of `lines` again.
+   */
+  liveLines?: readonly MapLine[];
   dots?: readonly MapDot[];
   /** Area to show at first, and again whenever `fitKey` changes. */
   fit?: Bounds | null;

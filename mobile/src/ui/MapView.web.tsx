@@ -3,18 +3,21 @@ import { Map as GLMap, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, typ
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
-import { blankStyle, DOT_PAINT, dotsToGeoJSON, LINE_PAINT, linesToGeoJSON, toBox, type MapViewProps } from './map-types';
+import { blankStyle, DOT_PAINT, dotsToGeoJSON, LINE_PAINT, linesToGeoJSON, toBox, type MapDot, type MapLine, type MapViewProps } from './map-types';
 import { useTheme } from './theme';
 
 // metro.config.js copies this file from the installed library.
 setWorkerUrl(new URL(`${process.env.EXPO_BASE_URL ?? ''}/maplibre-worker.js`, window.location.href).href);
 
-export function MapView({ lines = [], dots = [], fit, fitKey = '', follow, interactive = true, onPress, style, label }: MapViewProps) {
+const NO_LINES: readonly MapLine[] = [];
+const NO_DOTS: readonly MapDot[] = [];
+
+export function MapView({ lines = NO_LINES, liveLines = NO_LINES, dots = NO_DOTS, fit, fitKey = '', follow, interactive = true, onPress, style, label }: MapViewProps) {
   const { c, mapStyle } = useTheme();
   const holder = useRef<HTMLDivElement>(null);
   const map = useRef<GLMap | null>(null);
   const press = useRef(onPress);
-  const data = useRef({ lines: linesToGeoJSON(lines, c.route), dots: dotsToGeoJSON(dots, c.go) });
+  const data = useRef({ lines: linesToGeoJSON(lines, c.route), live: linesToGeoJSON(liveLines, c.route), dots: dotsToGeoJSON(dots, c.go) });
   const hasFit = fit != null;
   useEffect(() => { press.current = onPress; });
 
@@ -33,9 +36,12 @@ export function MapView({ lines = [], dots = [], fit, fitKey = '', follow, inter
     m.on('style.load', () => {
       if (m.getSource('lines')) return;
       m.addSource('lines', { type: 'geojson', data: data.current.lines });
+      m.addSource('live', { type: 'geojson', data: data.current.live });
       m.addSource('dots', { type: 'geojson', data: data.current.dots });
-      m.addLayer({ id: 'lines-solid', type: 'line', source: 'lines', filter: ['==', ['get', 'dashed'], 0], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: LINE_PAINT as never });
-      m.addLayer({ id: 'lines-dashed', type: 'line', source: 'lines', filter: ['==', ['get', 'dashed'], 1], paint: { ...LINE_PAINT, 'line-dasharray': [2, 1.5] } as never });
+      for (const source of ['lines', 'live']) {
+        m.addLayer({ id: `${source}-solid`, type: 'line', source, filter: ['==', ['get', 'dashed'], 0], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: LINE_PAINT as never });
+        m.addLayer({ id: `${source}-dashed`, type: 'line', source, filter: ['==', ['get', 'dashed'], 1], paint: { ...LINE_PAINT, 'line-dasharray': [2, 1.5] } as never });
+      }
       m.addLayer({ id: 'dots-circle', type: 'circle', source: 'dots', paint: DOT_PAINT as never });
     });
     m.on('click', (e: MapMouseEvent) => press.current?.({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
@@ -44,11 +50,19 @@ export function MapView({ lines = [], dots = [], fit, fitKey = '', follow, inter
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapStyle, interactive]);
 
+  // Each source is sent again only when its own data changed.
   useEffect(() => {
-    data.current = { lines: linesToGeoJSON(lines, c.route), dots: dotsToGeoJSON(dots, c.go) };
+    data.current.lines = linesToGeoJSON(lines, c.route);
     (map.current?.getSource('lines') as GeoJSONSource | undefined)?.setData(data.current.lines);
+  }, [lines, c.route]);
+  useEffect(() => {
+    data.current.live = linesToGeoJSON(liveLines, c.route);
+    (map.current?.getSource('live') as GeoJSONSource | undefined)?.setData(data.current.live);
+  }, [liveLines, c.route]);
+  useEffect(() => {
+    data.current.dots = dotsToGeoJSON(dots, c.go);
     (map.current?.getSource('dots') as GeoJSONSource | undefined)?.setData(data.current.dots);
-  }, [lines, dots, c.route, c.go]);
+  }, [dots, c.go]);
   useEffect(() => {
     if (fit) map.current?.fitBounds(toBox(fit), { duration: 400 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
