@@ -10,7 +10,7 @@ import { listActivities } from '../db/activities';
 import { useQuery } from '../db/changes';
 import { addZone, deleteZone, listZones, type SavedZone } from '../db/library';
 import { useSettings } from '../db/settings';
-import { keepSpot, previewSpot, SIZES_M, zoneCircles } from '../db/spots';
+import { keepSpot, previewSpot, SIZES_M, zoneCircles, zoneRadius } from '../db/spots';
 import { startArea } from '../features/routes';
 import { hasLocationPermission } from '../recording/source';
 import { Button, Card, Choice, Empty, Field, IconButton, ListRow, Loading, Notice, Row, Screen, Section, T } from '../ui/kit';
@@ -104,7 +104,8 @@ function Adder({ zones, onDone }: { zones: readonly SavedZone[]; onDone: () => v
     );
   };
 
-  const circle = useMemo(() => (picked ? ring(picked.spot.centre, radiusM) : null), [picked, radiusM]);
+  // A place far from the middle of a shared spot gets a larger circle. Show the one that is used.
+  const circle = useMemo(() => (picked ? ring(picked.spot.centre, zoneRadius(picked.place, picked.spot, radiusM)) : null), [picked, radiusM]);
   const lines = useMemo(() => [
     ...zones.flatMap((z) => { const h = circles?.get(z.id); return h ? [{ id: z.id, pieces: [ring(h, h.radiusM)], color: c.faint, width: 2 }] : []; }),
     ...(circle ? [{ id: 'new', pieces: [circle], color: c.brand, width: 3 }] : []),

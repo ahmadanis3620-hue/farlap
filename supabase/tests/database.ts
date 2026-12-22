@@ -69,7 +69,7 @@ export interface PostInput { activity: string; audience: 'followers' | 'public';
 
 /** Shares an activity and returns the post's id. */
 export async function share(who: Caller, o: Partial<PostInput> = {}): Promise<string> {
-  const at = new Date(Math.floor((o.at?.getTime() ?? Date.now() - 3_600_000) / 60_000) * 60_000);
+  const at = new Date(Math.floor((o.at?.getTime() ?? Date.now() - 3_600_000) / 900_000) * 900_000);
   const [row] = await who.sql('select public.share_post($1, $2, $3, $4, $5, 1800, 1700, $6, 40, $7, $8) as id', [
     o.activity ?? randomUUID(), o.sport ?? 'run', o.title ?? 'Morning run', 'Felt good', at.toISOString(),
     o.distance ?? 5000, o.audience ?? 'followers', o.pieces ?? ['_p~iF~ps|U_ulLnnqC'],

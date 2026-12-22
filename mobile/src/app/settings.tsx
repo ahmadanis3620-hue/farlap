@@ -190,8 +190,8 @@ function ConfirmDelete({ onCancel }: { onCancel: () => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [list, setList] = useState<string | null>(null);
-  /** Until when a Safety link stays visible that could not be ended. */
-  const [until, setUntil] = useState<number | null>(null);
+  /** Until when a Safety link stays visible that could not be ended, and whether another account started it. */
+  const [left, setLeft] = useState<{ until: number; others: boolean } | null>(null);
   useEffect(() => {
     const some = (n: number, one: string, many: string) => (n ? [`${n.toLocaleString()} ${n === 1 ? one : many}`] : []);
     countEverything().then((h) => setList([
@@ -203,12 +203,12 @@ function ConfirmDelete({ onCancel }: { onCancel: () => void }) {
     setBusy(true);
     setProblem(null);
     try {
-      await wipeEverything({ leaveLink: until != null });
+      await wipeEverything({ leaveLink: left != null });
       // The tabs below lead a fresh start to the welcome screen by themselves.
       if (router.canDismiss()) router.dismissAll();
       else router.replace('/welcome');
     } catch (e) {
-      if (e instanceof LinkStillVisible) setUntil(e.until);
+      if (e instanceof LinkStillVisible) setLeft({ until: e.until, others: e.others });
       else setProblem(message(e));
       setBusy(false);
     }
@@ -222,10 +222,14 @@ function ConfirmDelete({ onCancel }: { onCancel: () => void }) {
       <T v="small" tone="soft">Export everything first if you want a copy. Activities you shared stay online until you delete them or your account.</T>
       <Field label={`Type ${WORD} to confirm`} value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false} autoComplete="off" />
       {problem ? <Notice kind="bad">{problem}</Notice> : null}
-      {until ? <Notice kind="warn">{`Nothing is deleted yet. ${linkLeftOn(until)} You can go online first, or delete everything now.`}</Notice> : null}
+      {left ? (
+        <Notice kind="warn">
+          {`Nothing is deleted yet. ${linkLeftOn(left.until, left.others)} ${left.others ? 'You can sign in with that account first' : 'You can go online first'}, or delete everything now.`}
+        </Notice>
+      ) : null}
       <Row>
         <Button title="Keep my data" kind="quiet" disabled={busy} onPress={onCancel} style={{ flex: 1 }} />
-        <Button title={until ? 'Delete anyway' : 'Delete it all'} kind="danger" busy={busy} disabled={typed.trim().toUpperCase() !== WORD} onPress={() => void wipe()} style={{ flex: 1 }} />
+        <Button title={left ? 'Delete anyway' : 'Delete it all'} kind="danger" busy={busy} disabled={typed.trim().toUpperCase() !== WORD} onPress={() => void wipe()} style={{ flex: 1 }} />
       </Row>
     </Card>
   );

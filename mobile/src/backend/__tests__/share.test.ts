@@ -10,7 +10,7 @@ import { addZone, deleteZone, listZones } from '../../db/library';
 import { MIGRATIONS } from '../../db/schema';
 import { loadSettings, saveSettings } from '../../db/settings';
 import {
-  answerOlder, areNotesPrivate, countOlder, countStricter, forgetUploads, isHeldBack, listRefused, setNotesPrivate, shareAfterAll, showMore,
+  answerOlder, areNotesPrivate, countOlder, countStricter, forgetLastAccount, forgetUploads, isHeldBack, listRefused, setNotesPrivate, shareAfterAll, showMore,
 } from '../../db/sync';
 import type { Share } from '../api';
 import { BackendError } from '../errors';
@@ -98,7 +98,8 @@ describe('buildShare', () => {
     // Close to the real 3600 m, 20 minutes, and 120 m, but worked out from the visible part.
     expect(s.distanceM).not.toBe(3600);
     for (const [shared, real] of [[s.distanceM, 3600], [s.movingS, 1200], [s.climbM, 120]] as const) expect(Math.abs(shared / real - 1)).toBeLessThan(0.05);
-    expect(s.startedAt).toBe(T0 + 60_000);
+    // Rounded down to the quarter hour, so a post that appears right after the end does not give away the total time.
+    expect(s.startedAt).toBe(T0);
     expect(JSON.stringify(s)).not.toMatch(/151|180|shoes|"t"|hr|ele/);
   });
 
@@ -154,6 +155,13 @@ describe('buildShare', () => {
     expect(buildShare(activity(), bits, [])!.pieces).toHaveLength(100);
   });
 
+  it('shows others the start to the quarter hour only', () => {
+    // A post appears seconds after the end. With the exact start that gives the real total time.
+    for (const [start, shown] of [[T0, T0], [T0 + 14 * 60_000 + 59_000, T0], [T0 + 15 * 60_000, T0 + 15 * 60_000], [T0 - 1000, T0 - 15 * 60_000]]) {
+      expect(buildShare(activity({ startedAt: start }), track, ends)!.startedAt).toBe(shown);
+    }
+  });
+
   it('does not send exact numbers after a line that is hidden completely now', () => {
     const before = { distanceM: 555, movingS: 200, elapsedS: 210, climbM: 3 };
     expect(buildShare(activity(), steady(20, 3), ends, before)).toMatchObject({ pieces: [], ...before });
@@ -180,7 +188,8 @@ describe('syncNow', () => {
     await deleteActivity(d.id);
     expect(await syncNow()).toEqual({ uploaded: 1, removed: 2, failed: 0, stopped: null });
     expect(post(a.id)).toMatchObject({ title: 'New title', audience: 'public' });
-    expect([post(c.id), post(d.id), await syncOf(c.id)]).toEqual([undefined, undefined, undefined]);
+    // Kept on the phone with what was hidden on it, in case it is shared again.
+    expect([post(c.id), post(d.id), await syncOf(c.id), await syncOf(d.id)]).toEqual([undefined, undefined, 'removed', undefined]);
     expect(await syncNow()).toMatchObject({ uploaded: 0, removed: 0 });
     await updateActivity(c.id, { privacy: 'followers' });
     await syncNow();
@@ -199,6 +208,33 @@ describe('syncNow', () => {
     expect(post(a.id)!.pieces).toEqual([]);
     expect(await listZones()).toHaveLength(1);
     expect(await syncNow()).toMatchObject({ uploaded: 0 });
+  });
+
+  it('does not send exact numbers when a copy that showed a line is shared again', async () => {
+    // 450 m out and back, so start and end are in one place. Its circle's middle is 60 m south, so the line starts 140 m north.
+    const centre = at(-60);
+    await rows('INSERT INTO hidden_spot (id, lat, lon, centre_lat, centre_lon) VALUES (?, ?, ?, ?, ?)', 'home', track[0]!.lat, track[0]!.lon, centre.lat, centre.lon);
+    const out = steady(150, 3);
+    const turn = out[out.length - 1]!;
+    const loop = [...out, ...out.slice(0, -1).reverse().map((p, i) => ({ ...p, t: turn.t + (i + 1) * 1000 }))];
+    const a = await add({}, loop);
+    await syncNow();
+    const first = post(a.id)!;
+    expect(first.pieces).not.toEqual([]);
+    // 620 m of line and 200 m for each hidden end, against the real 900 m.
+    expect(Math.abs(first.distanceM - a.distanceM)).toBeGreaterThan(100);
+    await updateActivity(a.id, { privacy: 'private' });
+    await syncNow();
+    expect([post(a.id), await syncOf(a.id)]).toEqual([undefined, 'removed']);
+    // Hidden completely now. Its exact length minus the line from before would be the hidden part.
+    await saveSettings({ trimM: 800 });
+    await updateActivity(a.id, { privacy: 'followers' });
+    await syncNow();
+    expect(post(a.id)).toMatchObject({ pieces: [], distanceM: first.distanceM, movingS: first.movingS, elapsedS: first.elapsedS });
+    // Deleting it leaves nothing behind.
+    await deleteActivity(a.id);
+    await syncNow();
+    expect([post(a.id), await syncOf(a.id)]).toEqual([undefined, undefined]);
   });
 
   it('keeps an edit that was made while sending', async () => {
@@ -222,7 +258,8 @@ describe('syncNow', () => {
     server.onUpload = ({ activityId }) => (activityId === a.id ? deleteActivity(a.id) : updateActivity(c.id, { privacy: 'private' }));
     await syncNow();
     expect(server.posts.size).toBe(0);
-    expect(await syncOf(c.id)).toBeUndefined();
+    // The private one keeps what was hidden on its copy, in case it is shared again.
+    expect([await syncOf(a.id), await syncOf(c.id)]).toEqual([undefined, 'removed']);
   });
 
   it('can be cut off at any moment and still ends up right', async () => {
@@ -333,6 +370,24 @@ describe('two accounts on one phone', () => {
     expect(await isHeldBack(a.id)).toBe(false);
   });
 
+  it('asks about what was saved while signed out, also when the same account comes back', async () => {
+    const mine = await add();
+    await syncNow();
+    // What signOut() does. Someone else may use the phone now.
+    server.account = null;
+    await forgetLastAccount();
+    const lent = await add();
+    server.account = 'me';
+    expect(await syncNow()).toMatchObject({ uploaded: 0, stopped: null });
+    expect([await countOlder(), await isHeldBack(lent.id), await isHeldBack(mine.id), post(lent.id)]).toEqual([1, true, false, undefined]);
+    // What it shared itself is kept up to date as before.
+    await updateActivity(mine.id, { title: 'Edited' });
+    expect(await syncNow()).toMatchObject({ uploaded: 1 });
+    await answerOlder(true);
+    expect(await syncNow()).toMatchObject({ uploaded: 1 });
+    expect(post(lent.id)).toBeDefined();
+  });
+
   it('asks on the very first sign-in too, and shares all of them after a yes', async () => {
     openPhone();
     const [a, c] = [await add(), await add({ privacy: 'private' })];
@@ -434,6 +489,17 @@ describe('one circle for one place', () => {
     // The edge moved out around the same middle.
     const start = first.map((s) => ({ lat: s.centre_lat, lon: s.centre_lon })).sort((a, b) => a.lat - b.lat)[0]!;
     for (const s of server.posts.values()) expect(Math.min(...(s as Share).pieces.flatMap(decodePolyline).map((p) => distance(p, start)))).toBeGreaterThan(798);
+  });
+
+  it('keeps a start that joined a spot far from its middle well inside the circle', async () => {
+    // An earlier start 90 m south of this one made the spot, with its middle 80 m further south.
+    const [place, centre] = [at(-90), at(-170)];
+    await rows('INSERT INTO hidden_spot (id, lat, lon, centre_lat, centre_lon) VALUES (?, ?, ?, ?, ?)', 'old', place.lat, place.lon, centre.lat, centre.lon);
+    const a = await add();
+    await syncNow();
+    expect((await rows<{ id: string }>('SELECT id FROM hidden_spot')).map((s) => s.id)).toContain('old');
+    // A 200 m circle would end 30 m north of the start. The next size up ends 230 m north.
+    expect(nearest(a.id)).toBeGreaterThan(225);
   });
 
   it('is found again on a new phone from what is online', async () => {

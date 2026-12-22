@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { forgetLastAccount } from '../db/sync';
 import { supabase } from './client';
 import { BackendError, toBackendError } from './errors';
 import { stop, visibleUntil } from './safety';
@@ -14,8 +15,10 @@ export interface SessionState {
 const useStore = create<SessionState>(() => ({ status: supabase ? 'loading' : 'off', userId: null, email: null }));
 
 // Fires once with the saved session, then on every change.
-supabase?.auth.onAuthStateChange((_event, session) => {
+supabase?.auth.onAuthStateChange((event, session) => {
   const user = session?.user;
+  // Also when the server ended the session. What is saved from now on must not go online by itself later.
+  if (event === 'SIGNED_OUT') forgetLastAccount().catch(() => undefined);
   useStore.setState(user ? { status: 'signed_in', userId: user.id, email: user.email ?? null } : { status: 'signed_out', userId: null, email: null });
 });
 
@@ -52,5 +55,6 @@ export async function signOut(): Promise<number | null> {
   await stop().catch(() => false);
   // With 'local' the phone forgets the session before it tells the server.
   await supabase.auth.signOut({ scope: 'local' });
+  await forgetLastAccount();
   return visibleUntil();
 }

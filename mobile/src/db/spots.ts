@@ -4,7 +4,7 @@
  */
 import { distance } from '../core/geo';
 import { newId } from '../core/id';
-import { centreFromLines, findSpot, shiftedCentre, SMALLEST_M, spotFits, type Numbers, type PrivateZone, type Spot } from '../core/privacy';
+import { centreFromLines, findSpot, roomyRadius, shiftedCentre, SMALLEST_M, spotFits, type Numbers, type PrivateZone, type Spot } from '../core/privacy';
 import type { LatLon } from '../core/types';
 import { getDb, inTransaction } from './database';
 
@@ -15,6 +15,9 @@ export const SIZES_M = [SMALLEST_M, 400, 800] as const;
 
 /** Radius for a size from the settings. Zero means off. A smaller circle might not hold the place. */
 export const circleM = (size: number): number => (size > 0 ? Math.max(SMALLEST_M, size) : 0);
+
+/** The circle that a private place of this size gets with this spot. For the map too, so it shows what is hidden. */
+export const zoneRadius = (place: LatLon, spot: Spot, size: number): number => roomyRadius(place, spot, circleM(size), SIZES_M);
 
 /** What was hidden when an activity was shared. Kept in shared_copy.rules. */
 export interface Rules {
@@ -69,7 +72,7 @@ async function zonesIn(db: Db, spots: Spot[]): Promise<{ id: string; spot: Spot;
       spot = await takeSpot(db, z, spots);
       await db.runAsync('UPDATE zone SET spot_id = ? WHERE id = ?', [spot.id, z.id]);
     }
-    out.push({ id: z.id, spot, radiusM: circleM(z.radius_m) });
+    out.push({ id: z.id, spot, radiusM: zoneRadius(z, spot, z.radius_m) });
   }
   return out;
 }
@@ -106,22 +109,31 @@ export async function coverFor(points: readonly LatLon[], trimM: number, before:
     const hide = (s: Spot, radiusM: number) => { hidden[s.id] = Math.max(hidden[s.id] ?? 0, radiusM); };
     for (const z of await zonesIn(db, spots)) hide(z.spot, z.radiusM);
     let ends = before?.ends ?? [];
-    if (trimM > 0 && points.length) {
+    const tips = points.length ? [points[0]!, points[points.length - 1]!] : [];
+    if (trimM > 0 && tips.length) {
       const old = spots.filter((s) => ends.includes(s.id));
       ends = [];
-      for (const p of [points[0]!, points[points.length - 1]!]) {
+      for (const p of tips) {
         const spot = old.find((s) => spotFits(p, s)) ?? await takeSpot(db, p, spots);
         ends.push(spot.id);
         hide(spot, circleM(trimM));
       }
     }
+    /** What the start and end need, because they can lie far from the middle of their spot. Not kept in the rules: it is the same each time. */
+    const room: Record<string, number> = {};
+    ends.forEach((id, i) => {
+      const spot = spots.find((s) => s.id === id);
+      if (spot && tips[i] && hidden[id]) room[id] = Math.max(room[id] ?? 0, roomyRadius(tips[i], spot, hidden[id], SIZES_M));
+    });
     const circles: PrivateZone[] = [];
     const used: Rules['hidden'] = {};
     for (const s of spots) {
       const radiusM = hidden[s.id];
+      if (!radiusM) continue;
+      const shown = Math.max(radiusM, room[s.id] ?? 0);
       // A place far from the route changes nothing here, so deleting it later must not count as showing more.
-      if (!radiusM || !points.some((p) => distance(p, s.centre) < radiusM)) continue;
-      circles.push({ ...s.centre, radiusM });
+      if (!points.some((p) => distance(p, s.centre) < shown)) continue;
+      circles.push({ ...s.centre, radiusM: shown });
       used[s.id] = radiusM;
     }
     return { circles, rules: { ends, hidden: used, line: before?.line ?? false, numbers: before?.numbers ?? null } };

@@ -274,8 +274,13 @@ export function SharingNotices() {
 }
 
 /** For a Safety link that could not be ended because the server was not reached. */
-export const linkLeftOn = (until: number): string =>
-  `Your Safety link could not be ended, because your phone is offline. People who have it can see your last positions until ${timeText(until)}${new Date(until).toDateString() === new Date().toDateString() ? '' : ' tomorrow'}.`;
+/** `others`: the link belongs to an account that is not signed in now. Only that account can end it early. */
+export function linkLeftOn(until: number, others = false): string {
+  const when = `${timeText(until)}${new Date(until).toDateString() === new Date().toDateString() ? '' : ' tomorrow'}`;
+  return others
+    ? `A Safety link could not be ended, because the account that started it is not signed in. People who have the link can see the last positions until ${when}, unless that account signs in on this phone again first.`
+    : `Your Safety link could not be ended, because your phone is offline. People who have it can see your last positions until ${when}.`;
+}
 
 export function openSite(page: 'terms' | 'privacy' | 'delete-account', part = ''): void {
   const url = `${BRAND.siteUrl}/${page}.html${part}`;

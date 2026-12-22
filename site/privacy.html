@@ -80,7 +80,7 @@
   <p>New activities are private unless you change that in the settings. A private activity is never uploaded. When you set an activity to “Followers” or “Everyone”, your phone sends:</p>
   <ul>
     <li>the sport, the title, and your notes. Whoever can see the activity can read them. To keep the notes of an activity to yourself, turn on “Keep notes on this phone”. It is off at first</li>
-    <li>the start time, rounded to the minute</li>
+    <li>the start time, rounded down to the quarter hour. A post appears right after the activity ends, so an exact start would tell how long it really took, and from that how long the hidden parts are</li>
     <li>a simplified line of your route, if part of it may be shown</li>
     <li>the total time, moving time, distance, and climb. If part of the route is hidden, these are estimates, as explained below</li>
   </ul>
@@ -89,11 +89,11 @@
   <h3 id="hidden">How the start, the end, and private places are hidden</h3>
   <ul>
     <li>Before the line leaves your phone, the app cuts out everything inside a circle around your start, your end, and each place you marked as private. You choose the size: 200, 400, or 800 metres. If you turn this off for the start and end, they are shown.</li>
-    <li>The middle of a circle is not the place itself. It lies 40 to 100 metres away, in a random direction that is worked out once and stays on your phone. Places close to each other share one circle, so several activities from the same place do not give away more than one.</li>
+    <li>The middle of a circle is not the place itself. It lies 40 to 100 metres away, in a random direction that is worked out once and stays on your phone. Places close to each other share one circle, so several activities from the same place do not give away more than one. A place that shares the circle of a place nearby can lie further from the middle. Then its activities use the next size up, so the line still stops at least 100 metres from it.</li>
     <li>The exact distance, time, and climb would show how long the hidden part is. So others see numbers worked out from the visible part, with a fixed estimate for each hidden part. They are often a few hundred metres off. Your own phone keeps the exact numbers. If nothing of the route is shown and you started and stopped in the same place, the exact numbers are shared, because there is no line to compare them with.</li>
     <li>If you hide more, your phone also updates the activities you already shared, the next time it is online. If you hide less, those stay as they are, unless you say yes when the app asks.</li>
   </ul>
-  <p>What this does not do: someone who looks at the gaps in several of your activities can work out the middle of the circle, and so knows that the place is somewhere within about 100 metres of it. Where few houses stand, that can be enough, also with a larger circle. If that worries you, share fewer activities from there, or start and stop somewhere else.</p>
+  <p>What this does not do: someone who looks at the gaps in several of your activities can work out the middle of the circle, and so knows that the place is somewhere within about 100 metres of it. Where few houses stand, that can be enough, also with a larger circle. If that worries you, share fewer activities from there, or start and stop somewhere else. On a new phone, the app looks for the old circles in what you shared before. If you often start at another place a few hundred metres from home, it can pick a wrong middle, and your home then gets a second circle.</p>
   <p>The app does not upload heart rate, cadence, power, speed at each point, altitude at each point, effort, Load, gear, photos, exact times, or your private places. For an activity you share, the server keeps the day it was uploaded, but not the time.</p>
   <p>No method hides everything. Someone who knows you may still recognise where you live from what is left, or from your title and notes. Share only what you are comfortable with.</p>
 
@@ -110,7 +110,7 @@
     <li>It shows your <b>exact</b> positions, including near your home.</li>
     <li>Anyone who has the link can open it, without an account. They see your name, the sport, when you were last heard from, and where you have been since you started it.</li>
     <li>It ends when you stop it, or by itself after the time you choose, which is 24 hours at most. The positions are deleted from our server at that moment when you stop it, and within about 10 minutes when the time runs out.</li>
-    <li>If your phone is offline when you stop it, the page keeps showing the last positions until your phone is online again or the time runs out. The same goes for signing out, and for deleting everything on the phone. The app then tells you until when.</li>
+    <li>If your phone is offline when you stop it, the page keeps showing the last positions until your phone is online again or the time runs out. If you sign out, or delete everything on the phone, while it is offline, the page keeps showing them until you sign in on that phone again with the same account, or the time runs out. The app then tells you until when.</li>
   </ul>
 
   <h2 id="others">Who works with the data</h2>

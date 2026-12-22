@@ -7,7 +7,7 @@ import {
 } from '../../backend/api';
 import { SPORT_INFO } from '../../core/types';
 import { memberSteps, plural, ROLE_NAME, type MemberStep } from '../../features/social';
-import { Button, Card, Choice, Empty, Icon, IconButton, Loading, Row, Screen, T } from '../../ui/kit';
+import { Button, Card, Choice, Empty, Icon, IconButton, Loading, Notice, Row, Screen, T } from '../../ui/kit';
 import { HeaderMenu, More, PagedList, PersonRow, PostCard, Problem, QuestRow, SignedIn, useAction, useOne, usePages, type Option, type Pages } from '../../ui/social';
 import { space, SPORT_ICON } from '../../ui/theme';
 import { useNow } from '../(tabs)/index';
@@ -55,6 +55,7 @@ function Detail({ crew: x }: { crew: CrewCard }) {
 
   const header = (
     <>
+      {x.hidden ? <Notice kind="warn">Only members can see this Crew. We hid it because it seems to break the community rules.</Notice> : null}
       <About crew={x} />
       {member ? (
         <Choice<Tab> label="Show" value={tab} onChange={setTab} options={[

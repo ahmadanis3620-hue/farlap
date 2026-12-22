@@ -15,6 +15,8 @@ const world = vi.hoisted(() => ({
   db: null as unknown, recording: false,
   /** Until when a link shows positions, and whether the server can be told to end it. */
   link: null as number | null, online: true, signedIn: true,
+  /** The link was started with an account that is not signed in. */
+  others: false,
 }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
 vi.mock('expo-file-system', () => ({}));
@@ -22,6 +24,7 @@ vi.mock('../../recording/recorder', () => ({ useRecorder: { getState: () => ({ s
 vi.mock('../../backend/safety', () => ({
   stop: async () => { if (world.online && world.signedIn) world.link = null; return world.link === null; },
   visibleUntil: async () => world.link,
+  leftByOther: async () => world.others,
 }));
 vi.mock('../../backend/auth', () => ({ signOut: async () => { world.signedIn = false; return world.link; } }));
 vi.mock('../../db/database', () => {
@@ -94,7 +97,12 @@ describe('deleting everything', () => {
     const refused = await wipeEverything().catch((e: unknown) => e);
     expect(refused).toBeInstanceOf(LinkStillVisible);
     expect((refused as LinkStillVisible).until).toBe(until);
+    expect((refused as LinkStillVisible).others).toBe(false);
     expect([world.signedIn, count('activity')]).toEqual([true, 1]);
+    // Going online does not help with a link of an account that is not signed in, so the message must not say so.
+    world.others = true;
+    expect(((await wipeEverything().catch((e: unknown) => e)) as LinkStillVisible).others).toBe(true);
+    world.others = false;
     await wipeEverything({ leaveLink: true });
     expect([world.signedIn, count('activity')]).toEqual([false, 0]);
   });

@@ -227,7 +227,7 @@ export interface Post {
   sport: Sport;
   title: string;
   notes: string;
-  /** Rounded to the minute. */
+  /** Rounded down to the quarter hour. */
   startedAt: number;
   elapsedS: number;
   movingS: number;
@@ -373,15 +373,17 @@ export interface CrewCard {
   myRole: CrewRole | null;
   /** 'pending' means you asked to join. Null means you are not in it. */
   myStatus: Status | null;
+  /** Reports hid it until we have looked at it. Only its members still see it. */
+  hidden: boolean;
 }
 interface CrewRow {
   id: string; name: string; about: string; sport: Sport | null; is_open: boolean; created_at: string; members: number;
-  my_role: CrewRole | null; my_status: Status | null; owner_id: string | null; handle: string | null; display_name: string | null;
+  my_role: CrewRole | null; my_status: Status | null; owner_id: string | null; handle: string | null; display_name: string | null; hidden: boolean;
 }
 const toCrew = (r: CrewRow): CrewCard => ({
   id: r.id, name: r.name, about: r.about, sport: r.sport, isOpen: r.is_open, createdAt: Date.parse(r.created_at), members: r.members,
   owner: r.owner_id && r.handle && r.display_name ? { id: r.owner_id, handle: r.handle, name: r.display_name } : null,
-  myRole: r.my_role, myStatus: r.my_status,
+  myRole: r.my_role, myStatus: r.my_status, hidden: r.hidden === true,
 });
 
 /** Crews with the text in their name, by name. An empty text lists all of them. */

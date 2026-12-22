@@ -1,7 +1,7 @@
 import { Directory, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { signOut } from '../backend/auth';
-import { stop as stopSafetyLink, visibleUntil } from '../backend/safety';
+import { leftByOther, stop as stopSafetyLink, visibleUntil } from '../backend/safety';
 import { bump, type Topic } from '../db/changes';
 import { getDb, inTransaction } from '../db/database';
 import { loadSettings } from '../db/settings';
@@ -23,7 +23,8 @@ const RECORDING = 'You are recording an activity. Finish or discard it first, th
 
 /** The server was not reached, so the page of a Safety link keeps showing old positions until then. */
 export class LinkStillVisible extends Error {
-  constructor(readonly until: number) {
+  /** `others`: an account that is not signed in started it, so going online does not help. */
+  constructor(readonly until: number, readonly others = false) {
     super('Your Safety link could not be ended.');
     this.name = 'LinkStillVisible';
   }
@@ -38,7 +39,7 @@ export async function wipeEverything(o: { leaveLink?: boolean } = {}): Promise<v
   if (useRecorder.getState().session) throw new Error(RECORDING);
   await stopSafetyLink().catch(() => false);
   const until = await visibleUntil();
-  if (until && !o.leaveLink) throw new LinkStillVisible(until);
+  if (until && !o.leaveLink) throw new LinkStillVisible(until, await leftByOther());
   // Links that are left stay on the list, so they end when the same account signs in again.
   await signOut().catch(() => undefined);
   await inTransaction(async (db) => {
@@ -47,7 +48,7 @@ export async function wipeEverything(o: { leaveLink?: boolean } = {}): Promise<v
     // Shared copies stay online until the account is deleted, which Settings explains. The ones
     // that were already deleted or made private stay on the list, or they would never be taken
     // down. What is left of that list is only random ids.
-    await db.runAsync(`DELETE FROM shared_copy WHERE state IN ('asking', 'held')
+    await db.runAsync(`DELETE FROM shared_copy WHERE state IN ('asking', 'held', 'removed')
       OR activity_id IN (SELECT id FROM activity WHERE privacy <> 'private')`);
     await db.runAsync('UPDATE shared_copy SET rules = NULL, refused = 0');
     // Reading the names from the database means a table added later cannot be forgotten here.

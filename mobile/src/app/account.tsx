@@ -30,7 +30,7 @@ function Profile({ me }: { me: Me }) {
   };
   const out = () => void act(async () => {
     const until = await signOut();
-    if (until) Alert.alert('You are signed out', linkLeftOn(until));
+    if (until) Alert.alert('You are signed out', `${linkLeftOn(until)} Going online does not end it now. Signing in here again does.`);
   });
   const leave = () => {
     if (!link) { out(); return; }

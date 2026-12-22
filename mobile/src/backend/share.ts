@@ -18,6 +18,9 @@ const MAX = { title: 120, notes: 4000, seconds: 2_678_400, metres: 5_000_000, cl
 const clip = (text: string, max: number): string =>
   [...text.replace(/\0|[\ud800-\udfff]/gu, '')].slice(0, max).join('').trim();
 
+/** Others see the start rounded down to this. Every time zone starts its days on a quarter hour, so the day stays the same. */
+export const START_STEP_MS = 15 * 60_000;
+
 const whole = (v: number, max: number): number => (Number.isFinite(v) ? Math.min(max, Math.max(0, Math.round(v))) : 0);
 
 /**
@@ -41,7 +44,9 @@ export function buildShare(
     sport: activity.sport,
     title: clip(activity.title, MAX.title) || SPORT_INFO[activity.sport].label,
     notes: activity.notesPrivate ? '' : clip(activity.notes, MAX.notes),
-    startedAt: Math.round(activity.startedAt / 60_000) * 60_000,
+    // A post appears seconds after the activity ends. With the exact start, anyone
+    // watching the feed would know the real total time, and so how long the hidden parts are.
+    startedAt: Math.floor(activity.startedAt / START_STEP_MS) * START_STEP_MS,
     elapsedS: Math.max(movingS, whole(n.elapsedS, MAX.seconds)),
     movingS,
     distanceM: whole(n.distanceM, MAX.metres),

@@ -81,9 +81,10 @@ create table public.post (
   sport private.sport not null,
   title text not null check (char_length(title) <= 120 and title ~ '\S'),
   notes text not null default '' check (char_length(notes) <= 4000),
-  -- Whole minutes only. An exact start time could be matched with other data.
+  -- Whole quarter hours only. A post appears right after the activity ends, so an
+  -- exact start would tell the real total time, and from that how long the hidden parts are.
   started_at timestamptz not null check (
-    started_at >= '1970-01-01 00:00:00+00' and mod(extract(epoch from started_at)::numeric, 60) = 0),
+    started_at >= '1970-01-01 00:00:00+00' and mod(extract(epoch from started_at)::numeric, 900) = 0),
   elapsed_s integer not null check (elapsed_s between 0 and 2678400),
   moving_s integer not null check (moving_s between 0 and elapsed_s),
   distance_m integer not null check (distance_m between 0 and 5000000),
@@ -479,10 +480,12 @@ create trigger after_leaving_crew after delete on public.crew_member
 -- characters, and with letters of other alphabets that look Latin made Latin.
 create function private.plain(p_text text) returns text
 language sql immutable set search_path = '' as $$
+  -- Marks and invisible characters go, including fillers and tags that some fonts draw as nothing.
+  -- Cyrillic and Greek letters that look like Latin ones become those.
   select translate(
     regexp_replace(lower(normalize(p_text, NFKD)),
-      '[\u0300-\u036f\u0640\u064b-\u065f\u00ad\u200b-\u200f\u2060-\u2064\ufe0f\ufeff]', '', 'g'),
-    'аеорсухікмтøłđı', 'aeopcyxikmtoldi')
+      '[\u0300-\u036f\u0640\u064b-\u065f\u00ad\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff]', '', 'g'),
+    'аеорсухікмтøłđıαβεηικνορτυχω', 'aeopcyxikmtoldiabenikvoptuxw')
 $$;
 
 -- Finds a listed word as a whole word, spelled out ("w o r d", "w.o.r.d"),
@@ -641,9 +644,11 @@ create policy delete_own_or_on_own_post on public.comment for delete to authenti
   or exists (select 1 from public.post p where p.id = post_id and p.author_id = (select auth.uid())));
 
 -- Any signed-in person can find a crew by name and see who runs it. Only members see who else is in it.
+-- Its members still see a hidden Crew, with a notice, as authors still see a hidden post.
 create policy see on public.crew for select to authenticated using (
-  hidden_at is null
-  and (id in (select private.crews_joined_or_asked()) or id not in (select private.unseen_crews())));
+  (hidden_at is null
+    and (id in (select private.crews_joined_or_asked()) or id not in (select private.unseen_crews())))
+  or id in (select private.my_crews()));
 create policy add on public.crew for insert to authenticated with check ((select private.can_write()));
 create policy edit_as_admin on public.crew for update to authenticated
   using (id in (select private.my_crews(array['owner', 'admin'])) and (select private.can_write()))
@@ -745,7 +750,7 @@ create view public.comment_card with (security_invoker = true) as
 create view public.crew_card with (security_invoker = true) as
   select c.id, c.name, c.about, c.sport, c.is_open, c.created_at,
     private.count_crew(c.id) as members, m.role as my_role, m.status as my_status,
-    o.id as owner_id, o.handle, o.display_name
+    o.id as owner_id, o.handle, o.display_name, c.hidden_at is not null as hidden
   from public.crew c
     left join public.profile o on o.id = private.crew_owner(c.id)
     left join public.crew_member m on m.crew_id = c.id and m.person_id = (select auth.uid());
@@ -933,7 +938,25 @@ create function private.reports_to_hide() returns bigint
 language sql stable set search_path = '' as $$ select 3::bigint $$;
 
 -- Nobody can read reports back through the app. Reporting twice counts once.
+-- Runs with the caller's own rights, so only what the caller can see can be
+-- reported. Otherwise someone who was blocked, or never had access, could help
+-- hide a post by its id, and learn whether it still exists.
 create function public.report_content(p_kind text, p_target uuid, p_reason text, p_note text default '') returns void
+language plpgsql set search_path = '' as $$
+begin
+  if p_kind is null or p_kind not in ('person', 'post', 'comment', 'crew', 'quest') then perform private.fail('invalid', '400'); end if;
+  if not (case p_kind
+    when 'person' then exists (select 1 from public.profile x where x.id = p_target)
+    when 'post' then exists (select 1 from public.post x where x.id = p_target)
+    when 'comment' then exists (select 1 from public.comment x where x.id = p_target)
+    when 'crew' then exists (select 1 from public.crew x where x.id = p_target)
+    else exists (select 1 from public.quest x where x.id = p_target) end)
+  then perform private.fail('unavailable', '404'); end if;
+  perform private.file_report(p_kind, p_target, p_reason, p_note);
+end $$;
+
+-- Only through report_content(), which checks that the caller can see the target.
+create function private.file_report(p_kind text, p_target uuid, p_reason text, p_note text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := private.require_writer();
@@ -1166,5 +1189,5 @@ grant usage on schema private to authenticated;
 grant execute on function
   private.fail, private.can_write, private.unseen, private.following, private.my_crews, private.crews_joined_or_asked,
   private.unseen_crews, private.my_quests, private.count_followers, private.count_following, private.count_crew,
-  private.count_quest, private.crew_owner
+  private.count_quest, private.crew_owner, private.file_report
   to authenticated;

@@ -143,6 +143,16 @@ export async function visibleUntil(): Promise<number | null> {
   return last > Date.now() ? last : null;
 }
 
+/**
+ * Whether a link of visibleUntil() was started by an account that is not signed in
+ * now. Going online does not end that one, only signing in with that account again.
+ */
+export async function leftByOther(): Promise<boolean> {
+  await restore();
+  const me = await myId().catch(() => null);
+  return saved.ending.some((s) => s.expiresAt > Date.now() && s.by != null && s.by !== me);
+}
+
 /** After the account is deleted the server has nothing of it left to end. */
 export async function forget(account: string): Promise<void> {
   await restore();

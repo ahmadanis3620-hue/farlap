@@ -15,6 +15,8 @@ describe('the word list', () => {
       'fuck', 'FUCK this', 'what a fucking hill', 'f u c k', 'so f.u.c.k off', 'F-U-C-K', 'fu.ck', 'fück', 'f\u0301uck', 'fu\u200bck', 'ＦＵＣＫ', '𝓯𝓾𝓬𝓴',
       'fuсk', 'fuuuuck', 'fuckkkk', 'f_u_c_k', 'cunt', 'Cunt!', 'cunt69', 'you c u n t', 'what a c u n t', 'a55hole', '@sshole', 'assho1e', 'wh0re', 'n1gger', 'n!gger!!', 'f@ggot',
       'f4gg0t.', 'f*ck', 'f***ing', 'you c*nt!', 'a**hole', '**wh*re**', 'motherf**ker', 'niggger', 'Heil  Hitler', 'kill yourself', 'go kill\nyourself', 'killyourself', 'KILL-YOURSELF', 'k1ll yourself',
+      // Invisible fillers and tags inside a word, and Greek letters that look like Latin ones.
+      'fu\u180eck you', 'fu\u{E0020}ck you', 'kill\u{E0020}yourself', 'fu\u3164ck you', 'fu\uffa0ck', 'f\u03c5ck you', 'wh\u03bfre', 'c\u03c5nt',
     ];
     const missed: string[] = [];
     for (const text of written) if (!await isBad(text)) missed.push(text);
@@ -28,6 +30,7 @@ describe('the word list', () => {
       'Nigel', 'Uckfield', 'Half-Uckfield', 'Raccoon', 'Cocoon', 'Tycoon', 'Gobbledygook', 'Goo k', 'Twatt, Orkney', 'Cuntz', 'Slut på turen', 'En retard', 'Kys', 'Sussex', 'Sextet', 'Unisex', 'Hitler documentary',
       'Buttress', 'Shuttlecock', 'Peacock', 'Woodcock', 'Titanic', 'Constitution', 'Specialist', 'Canal towpath', 'Whorehouse', 'Whortleberry', 'I am so tired', 'A B C D E F', 'Did 5k in 25:10!', 'a 1 2 3',
       'M8 to B4', '**Bold** run', 'run*walk*run', '4* hotel', 'f* and g*', 'x*y*z', 'c*', '7 x 400 m', 'Runde um den See', 'Größe', 'Сука', 'جري الصباح', '朝ラン', '🔥🔥🔥', '', ' ', '...', "I'll kill it next time", 'You will kill your personal best', 'kill yours', 'Fukuoka', 'Phuket', 'Buckfast',
+      'Καλημέρα, τρέξιμο στην παραλία', 'Αθήνα 10k', 'Ωραία βόλτα',
     ];
     const wrong: string[] = [];
     for (const text of fine) if (await isBad(text)) wrong.push(text);
@@ -45,8 +48,8 @@ describe('the word list', () => {
       ["update public.profile set handle = 'cunt_9'"],
       ["update public.profile set display_name = 'Wh0re'"],
       ["update public.profile set bio = 'Kill yourself'"],
-      ["select public.share_post(gen_random_uuid(), 'run', 'Fuck this', '', date_trunc('minute', now()), 1, 1, 1, 1, 'public', '{}')"],
-      ["select public.share_post(gen_random_uuid(), 'run', 'Run', 'f u c k', date_trunc('minute', now()), 1, 1, 1, 1, 'public', '{}')"],
+      ["select public.share_post(gen_random_uuid(), 'run', 'Fuck this', '', date_trunc('hour', now()), 1, 1, 1, 1, 'public', '{}')"],
+      ["select public.share_post(gen_random_uuid(), 'run', 'Run', 'f u c k', date_trunc('hour', now()), 1, 1, 1, 1, 'public', '{}')"],
       ["update public.post set title = 'Fuck' where id = $1", [post]],
       ["insert into public.comment (post_id, body) values ($1, 'You asshole')", [post]],
       ["insert into public.crew (name) values ('Nigga run crew')"],
@@ -138,6 +141,24 @@ describe('several reports', () => {
       expect(await last.sql(`select id from public.${view} where id = $1`, [id]), view as string).toEqual([]);
     }
     expect(await b.owner('select suspended_at from public.profile where id = $1', [maker.id])).toEqual([{ suspended_at: null }]);
+    // The Crew's own members still see it, with a notice.
+    expect(await maker.sql('select hidden from public.crew_card where id = $1', [crew!.id])).toEqual([{ hidden: true }]);
+  });
+
+  it('only come from people who can see it', async () => {
+    const tries = (who: Caller, kind: string, id: string) => who.fails('select public.report_content($1, $2, $3)', [kind, id, 'spam']);
+    // Nobody follows the maker, so nobody else sees this one. It looks the same as an id that does not exist.
+    const id = await share(maker, { audience: 'followers' });
+    for (const p of people.slice(0, 3)) expect(await tries(p, 'post', id)).toBe('PT404 unavailable');
+    expect(await tries(people[0]!, 'post', crypto.randomUUID())).toBe('PT404 unavailable');
+    expect(await maker.sql('select hidden from public.post_card where id = $1', [id])).toEqual([{ hidden: false }]);
+    // Someone the maker blocked cannot report what the maker shares with everyone, nor the maker.
+    const open = await share(maker, { audience: 'public' });
+    const blocked = await b.person('hid_blocked');
+    await maker.sql('insert into public.block (blocked_id) values ($1)', [blocked.id]);
+    expect(await tries(blocked, 'post', open)).toBe('PT404 unavailable');
+    expect(await tries(blocked, 'person', maker.id)).toBe('PT404 unavailable');
+    expect(await tries(people[0]!, 'thing', open)).toBe('PT400 invalid');
   });
 
   it('do not count when the reporter is suspended', async () => {

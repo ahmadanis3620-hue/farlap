@@ -27,6 +27,16 @@ set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` for the build and 
 Launching without social features is a sensible first step. Google asks for less
 (no moderation, no account deletion page), and nobody has to watch for abuse.
 
+Fix these before turning it on. A privacy review found them, and they are not done yet:
+- [ ] On a new phone, many shared activities from a second place 300 to 500 m from
+      home can make `centreFromLines()` in `core/privacy.ts` pick a wrong middle, so
+      home gets a second circle. Fit circles to all old line ends first, then use the
+      one whose middle is 30 to 115 m from the new place, with the size it had.
+- [ ] When reports hide a post, its author can show it again at once with Stop sharing
+      and sharing again, because that makes a new post. Keep hidden posts hidden by
+      activity id.
+- [ ] `site/config.js` still has `YOUR_CONTACT_EMAIL`, so the pages show [contact email].
+
 ## 3. Google Play
 
 - [ ] **You:** Open a [Play Console](https://play.google.com/console/signup) account

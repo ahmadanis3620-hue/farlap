@@ -50,8 +50,8 @@ describe('suspension', () => {
   it('blocks every kind of write', async () => {
     const writes: [string, unknown[]?][] = [
       ["update public.profile set display_name = 'New' returning id"],
-      ["select public.share_post(gen_random_uuid(), 'run', 'T', '', date_trunc('minute', now()), 1, 1, 1, 1, 'public', '{}')"],
-      ["insert into public.post (activity_id, sport, title, started_at, elapsed_s, moving_s, distance_m, climb_m, audience) values (gen_random_uuid(), 'run', 'T', date_trunc('minute', now()), 1, 1, 1, 1, 'public')"],
+      ["select public.share_post(gen_random_uuid(), 'run', 'T', '', date_trunc('hour', now()), 1, 1, 1, 1, 'public', '{}')"],
+      ["insert into public.post (activity_id, sport, title, started_at, elapsed_s, moving_s, distance_m, climb_m, audience) values (gen_random_uuid(), 'run', 'T', date_trunc('hour', now()), 1, 1, 1, 1, 'public')"],
       ["update public.post set title = 'New' returning id"],
       ["insert into public.comment (post_id, body) values ($1, 'x')", [fanPost]],
       ['insert into public.follow (target_id) values ($1)', [fan.id]],
@@ -271,7 +271,7 @@ describe('limits per hour', () => {
       follow: { n: 60, text: 'insert into public.follow (target_id) values ($1)', params: [pal.id], undo: 'delete from public.follow' },
       crew: { n: 5, text: "insert into public.crew (name) values ('Spam crew')", params: [], undo: 'delete from public.crew' },
       report: { n: 20, text: "select public.report_content('person', $1, 'spam')", params: [pal.id], undo: null },
-      post: { n: 200, text: "select public.share_post(gen_random_uuid(), 'run', 'T', '', date_trunc('minute', now()), 1, 1, 1, 1, 'public', '{}')", params: [], undo: 'delete from public.post' },
+      post: { n: 200, text: "select public.share_post(gen_random_uuid(), 'run', 'T', '', date_trunc('hour', now()), 1, 1, 1, 1, 'public', '{}')", params: [], undo: 'delete from public.post' },
     };
     for (const [kind, t] of Object.entries(tries)) {
       // Jump close to the limit instead of making hundreds of requests.

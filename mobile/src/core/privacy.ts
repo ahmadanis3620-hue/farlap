@@ -26,8 +26,10 @@ export const SMALLEST_M = 200;
 const SHIFT_M = { min: 40, max: 100 };
 /** GPS puts the start of the same trip up to this far apart, above all right after it is switched on. */
 const NEAR_M = 100;
-/** A place is never closer than this to the edge of its circle. */
+/** A place is never closer than this to the edge of its circle when it joins a known spot. */
 const INSIDE_M = 25;
+/** A new spot keeps its place this far inside the smallest circle, see SHIFT_M. */
+const ROOM_M = SMALLEST_M - SHIFT_M.max;
 
 const M_PER_DEG = 111_195;
 const move = (from: LatLon, metres: number, angle: number): LatLon => ({
@@ -38,6 +40,17 @@ const move = (from: LatLon, metres: number, angle: number): LatLon => ({
 /** Whether the circles of a known spot also hide this place well enough. */
 export const spotFits = (place: LatLon, s: Spot): boolean =>
   distance(place, s) <= NEAR_M && distance(place, s.centre) <= SMALLEST_M - INSIDE_M;
+
+/**
+ * The radius that hides a place with the circle of its spot: the size asked for,
+ * or the next size up when the place lies more than ROOM_M from the middle. A
+ * place that joined a spot can be up to 175 m from it, and a 200 m circle would
+ * then end 25 m from the place. The middle stays where it is, so this tells no more.
+ */
+export function roomyRadius(place: LatLon, s: Spot, radiusM: number, sizes: readonly number[]): number {
+  const need = distance(place, s.centre) + ROOM_M;
+  return radiusM >= need ? radiusM : sizes.find((r) => r >= need) ?? need;
+}
 
 /** The known spot for a place, or null when it needs a new one. */
 export function findSpot(place: LatLon, spots: readonly Spot[]): Spot | null {

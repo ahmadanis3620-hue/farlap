@@ -151,7 +151,7 @@ describe('shared activities', () => {
 
   it('cannot be written in someone else\'s name', async () => {
     const cols = 'author_id, activity_id, sport, title, started_at, elapsed_s, moving_s, distance_m, climb_m, audience';
-    const vals = `'${ana.id}', gen_random_uuid(), 'run', 'Forged', date_trunc('minute', now()), 1, 1, 1, 1, 'public'`;
+    const vals = `'${ana.id}', gen_random_uuid(), 'run', 'Forged', date_trunc('hour', now()), 1, 1, 1, 1, 'public'`;
     expect(await eve.fails(`insert into public.post (${cols}) values (${vals})`)).toMatch(DENIED);
     const mine = await share(eve, { title: 'Of Eve' });
     expect(await eve.fails(`update public.post set author_id = '${ana.id}' where id = '${mine}'`)).toMatch(DENIED);
@@ -185,11 +185,11 @@ describe('shared activities', () => {
   it('are refused with an exact start time, bad numbers, or bad map data', async () => {
     const post = (o: { at?: string; sport?: string; title?: string; notes?: string; elapsed?: number; moving?: number; m?: number; audience?: string; pieces?: unknown }) =>
       eve.fails('select public.share_post(gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, 0, $8, $9)', [
-        o.sport ?? 'run', o.title ?? 'T', o.notes ?? '', o.at ?? '2026-01-02T03:04:00Z', o.elapsed ?? 60, o.moving ?? 60, o.m ?? 100, o.audience ?? 'public',
+        o.sport ?? 'run', o.title ?? 'T', o.notes ?? '', o.at ?? '2026-01-02T03:45:00Z', o.elapsed ?? 60, o.moving ?? 60, o.m ?? 100, o.audience ?? 'public',
         'pieces' in o ? o.pieces : ['_p~iF~ps|U']]);
     expect(await post({})).toBeNull();
     for (const bad of [
-      { at: '2026-01-02T03:04:05Z' }, { at: '2026-01-02T03:04:00.5Z' }, { at: '2099-01-01T00:00:00Z' }, { at: '1950-01-01T00:00:00Z' },
+      { at: '2026-01-02T03:04:00Z' }, { at: '2026-01-02T03:45:05Z' }, { at: '2026-01-02T03:45:00.5Z' }, { at: '2099-01-01T00:00:00Z' }, { at: '1950-01-01T00:00:00Z' },
       { sport: 'golf' }, { title: ' ' }, { title: 'x'.repeat(121) }, { notes: 'x'.repeat(4001) }, { elapsed: -1 }, { moving: 61 }, { m: -1 },
       { m: 5_000_001 }, { audience: 'private' }, { audience: 'crew' }, { pieces: ['<b>nope</b> '] }, { pieces: [null] }, { pieces: null },
       { pieces: Array(101).fill('_p~iF~ps|U') }, { pieces: ['_'.repeat(100_001)] },

@@ -8,7 +8,7 @@ import * as safety from '../safety';
 
 const state = vi.hoisted(() => ({ me: null as string | null, fetch: null as typeof fetch | null, forgot: [] as string[] }));
 vi.mock('expo-sqlite/kv-store', () => ({ default: { getItem: async () => null, setItem: async () => undefined } }));
-vi.mock('../../db/sync', () => ({ forgetUploads: async (account: string) => { state.forgot.push(account); } }));
+vi.mock('../../db/sync', () => ({ forgetUploads: async (account: string) => { state.forgot.push(account); }, forgetLastAccount: async () => undefined }));
 vi.mock('../client', () => {
   const supabase = createClient('http://localhost', 'key', { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: (...a) => state.fetch!(...a) } });
   Object.assign(supabase, { auth: {
@@ -34,7 +34,7 @@ async function join(handle: string, isOpen: boolean): Promise<void> {
   await api.updateProfile({ isOpen });
 }
 const share = (o: Partial<api.Share> = {}) => api.sharePost({
-  activityId: crypto.randomUUID(), sport: 'run', title: 'Lunch run', notes: 'Windy', startedAt: Math.floor(Date.now() / 60_000) * 60_000 - 3_600_000,
+  activityId: crypto.randomUUID(), sport: 'run', title: 'Lunch run', notes: 'Windy', startedAt: Math.floor(Date.now() / 900_000) * 900_000 - 3_600_000,
   elapsedS: 1900, movingS: 1800, distanceM: 5000, climbM: 30, audience: 'followers', pieces: ['_p~iF~ps|U_ulLnnqC'], ...o,
 });
 
