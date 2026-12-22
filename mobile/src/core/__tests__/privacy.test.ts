@@ -225,6 +225,34 @@ describe('hidden circles', () => {
     expect(Math.max(...misses)).toBeLessThan(20);
   });
 
+  it('are found again near home when many more lines stop around a place close by', () => {
+    const misses: number[] = [];
+    /** Where a line from metres north and east, going out in a direction, starts after the hidden part. */
+    const endOf = (n: number, e: number, a: number, circle: PrivateZone, r: () => number) => {
+      const track = walk([[n, e], [n + 1500 * Math.cos(a), e + 1500 * Math.sin(a)]], { r });
+      return simplify(cut(track, [circle]).pieces[0]!, 5)[0]!;
+    };
+    for (let h = 0; h < 40; h++) {
+      const r = rng(700 + h);
+      const north = h * 5000;
+      const home = at(north);
+      const old = { ...shiftedCentre(home, r), radiusM: h % 2 ? 200 : 400 };
+      // Four runs from home, and forty from a café 300 to 500 m away, by four streets.
+      const ends = Array.from({ length: 4 }, (_, i) => endOf(north, 0, (i + r()) * Math.PI / 2, old, r));
+      const [far, toward] = [300 + r() * 200, r() * 2 * Math.PI];
+      const [n, e] = [north + far * Math.cos(toward), far * Math.sin(toward)];
+      const cafe = { ...shiftedCentre(at(n, e), r), radiusM: [200, 400, 800][h % 3]! };
+      const streets = Array.from({ length: 4 }, (_, i) => (i + r()) * Math.PI / 2);
+      for (let k = 0; k < 40; k++) ends.push(endOf(n, e, streets[k % 4]!, cafe, r));
+      const start = near(home, 6);
+      const centre = centreFromLines(start, ends, [200, 400, 800], r)!;
+      expect(distance(start, centre)).toBeLessThan(120);
+      misses.push(distance(centre, old));
+    }
+    expect(median(misses)).toBeLessThan(5);
+    expect(Math.max(...misses)).toBeLessThan(20);
+  });
+
   it('fit a single old line too, and are new where no line stops', () => {
     const end = at(50, 253);
     const centre = centreFromLines(at(0), [end], [200, 400, 800], rng(2))!;

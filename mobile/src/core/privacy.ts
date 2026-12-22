@@ -66,35 +66,174 @@ export function shiftedCentre(place: LatLon, random: () => number): LatLon {
   return move(place, Math.sqrt(min ** 2 + random() * (max ** 2 - min ** 2)), random() * 2 * Math.PI);
 }
 
+/** The line starts with the first recorded point outside, so a few metres further out. */
+const OUTSIDE_M = 3;
+/** How far a line end may be from a circle and still fit it. */
+const FIT_M = 9;
+/** Line ends closer than this are one way out of a circle, however many activities used it. */
+const SAME_WAY_M = 10;
+/** The new start is not exactly where the old one was, so look a little beyond the usual shift. */
+const LOOK_M = { min: 30, max: 115 };
+/** Ways out that one circle needs before it counts as found. Two fit many circles. */
+const SURE = 3;
+/** Keeps the work small on a phone with very many shared activities. The most used ways out are kept. */
+const MOST_WAYS = 60;
+/** Circles here that are tried, the ones that fit the most ways out first. */
+const MOST_TRIES = 12;
+
+/** Where lines leave a circle, in metres east and north of the new place, and how many do. */
+interface WayOut { x: number; y: number; n: number }
+interface Fit { x: number; y: number; ways: WayOut[]; off: number }
+
+function waysOut(ends: readonly { x: number; y: number }[]): WayOut[] {
+  const ways: WayOut[] = [];
+  for (const e of ends) {
+    const w = ways.find((v) => Math.hypot(v.x - e.x, v.y - e.y) < SAME_WAY_M);
+    if (!w) { ways.push({ ...e, n: 1 }); continue; }
+    w.n++;
+    w.x += (e.x - w.x) / w.n;
+    w.y += (e.y - w.y) / w.n;
+  }
+  return ways.sort((a, b) => b.n - a.n || Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y)).slice(0, MOST_WAYS);
+}
+
+/**
+ * The ways out that a middle fits, with any of the sizes. One circle has one size, but
+ * a place with few lines may have been shared with more than one.
+ */
+function fitAt(x: number, y: number, ways: readonly WayOut[], sizes: readonly number[]): Fit {
+  const fits: WayOut[] = [];
+  let off = 0;
+  for (const w of ways) {
+    const d = Math.hypot(w.x - x, w.y - y);
+    let miss = Infinity;
+    for (const r of sizes) miss = Math.min(miss, Math.abs(d - r - OUTSIDE_M));
+    if (miss <= FIT_M) { fits.push(w); off += miss ** 2; }
+  }
+  return { x, y, ways: fits, off };
+}
+
+const better = (a: Fit, b: Fit | null): boolean => !b || a.ways.length > b.ways.length || (a.ways.length === b.ways.length && a.off < b.off);
+
+/** Each middle that two ways out fit with one size: where circles of that size around them cross. */
+function eachMiddle(ways: readonly WayOut[], sizes: readonly number[], visit: (x: number, y: number, r: number) => void): void {
+  for (let i = 0; i < ways.length; i++) {
+    for (let j = i + 1; j < ways.length; j++) {
+      const [a, b] = [ways[i]!, ways[j]!];
+      const d = Math.hypot(b.x - a.x, b.y - a.y);
+      if (d < 1) continue;
+      for (const r of sizes) {
+        const h2 = (r + OUTSIDE_M) ** 2 - (d / 2) ** 2;
+        if (h2 < 0) continue;
+        const h = Math.sqrt(h2) / d;
+        for (const side of [1, -1]) visit((a.x + b.x) / 2 - side * h * (b.y - a.y), (a.y + b.y) / 2 + side * h * (b.x - a.x), r);
+      }
+    }
+  }
+}
+
+/**
+ * Every circle that the lines show, the clearest first, each with the one size it
+ * had. Each way out belongs to one of them at most. With more than one size, a made-up
+ * middle could fit some ways out of one circle and some of another.
+ */
+function circlesIn(all: readonly WayOut[], sizes: readonly number[]): Fit[] {
+  const found: Fit[] = [];
+  let ways = all;
+  for (;;) {
+    let best: Fit | null = null;
+    eachMiddle(ways, sizes, (x, y, r) => {
+      const fit = fitAt(x, y, ways, [r]);
+      if (fit.ways.length >= SURE && better(fit, best)) best = fit;
+    });
+    if (!best) return found;
+    const taken = new Set((best as Fit).ways);
+    found.push(best);
+    ways = ways.filter((w) => !taken.has(w));
+  }
+}
+
+/** Each middle that the new start could have, as metres east and north of it. */
+function eachMiddleHere(visit: (x: number, y: number) => void): void {
+  for (let shift = LOOK_M.min; shift <= LOOK_M.max; shift += 2.5) {
+    for (let a = 0; a < 2 * Math.PI; a += Math.PI / 60) visit(shift * Math.cos(a), shift * Math.sin(a));
+  }
+}
+
+/**
+ * How well some circles explain the lines. Any two ways out fit some circle, so
+ * only the ones beyond that tell anything.
+ */
+const explains = (circles: readonly Fit[]) => circles.reduce((n, c) => n + c.ways.length - 2, 0);
+
+/**
+ * The circle around the new place, if the lines show one. Each try is a circle here
+ * together with the circles that the other ways out show. It wins if that explains
+ * the lines better than the circles found without it. A made-up middle here that
+ * borrows ways out of a circle close by leaves the rest of that circle unexplained.
+ * And a circle farther away that borrows two ways out of this one, since two circles
+ * can cross twice, explains fewer of them than the two real ones do.
+ */
+function circleHere(ways: readonly WayOut[], found: readonly Fit[], sizes: readonly number[], near: (f: Fit) => boolean): Fit | null {
+  const bySet = new Map<string, Fit>();
+  const keep = (fit: Fit) => {
+    const key = fit.ways.map((w) => ways.indexOf(w)).join(' ');
+    const had = bySet.get(key);
+    if (!had || fit.off < had.off) bySet.set(key, fit);
+  };
+  found.filter(near).forEach(keep);
+  eachMiddleHere((x, y) => {
+    for (const r of sizes) {
+      const fit = fitAt(x, y, ways, [r]);
+      if (fit.ways.length >= SURE) keep(fit);
+    }
+  });
+  const tries = [...bySet.values()].sort((a, b) => b.ways.length - a.ways.length || a.off - b.off).slice(0, MOST_TRIES);
+  let best: Fit | null = null;
+  let bestScore = explains(found);
+  for (const here of tries) {
+    const taken = new Set(here.ways);
+    const score = explains([here, ...circlesIn(ways.filter((w) => !taken.has(w)), sizes)]);
+    // When it is even, a middle that is already online is no worse than a new one.
+    if (score > bestScore || (score === bestScore && (!best || better(here, best)))) [best, bestScore] = [here, score];
+  }
+  return best;
+}
+
 /**
  * On a new phone the spots are gone, but the lines shared from the old one are
  * still online. A second circle around the same home would narrow it down, so
  * this looks for a middle that fits where those lines stop. Null means that none
  * of them stop near this place.
+ *
+ * Lines from another place close by, say a cafe 400 m away, can fit a made-up
+ * middle near this one, above all when far more activities start there. So this
+ * first finds every circle the lines show, and only then the one around this place.
  */
 export function centreFromLines(place: LatLon, lineEnds: readonly LatLon[], sizes: readonly number[], random: () => number): LatLon | null {
-  const near = lineEnds.filter((e) => distance(e, place) < Math.max(...sizes) + 150).map((e) => toLocal(place, e));
-  let found: { centre: LatLon; off: number }[] = [];
-  let most = 0;
-  // The new start is not exactly where the old one was, so look a little beyond the usual shift.
-  for (let shift = 30; near.length && shift <= 115; shift += 2.5) {
-    for (let a = 0; a < 2 * Math.PI; a += Math.PI / 60) {
-      let hits = 0;
-      let off = 0;
-      for (const e of near) {
-        const d = Math.hypot(e.x - shift * Math.cos(a), e.y - shift * Math.sin(a));
-        // The line starts with the first recorded point outside, so a few metres further out.
-        const miss = Math.min(...sizes.map((r) => Math.abs(d - r - 3)));
-        if (miss <= 9) { hits++; off += miss ** 2; }
-      }
-      if (hits > most) { most = hits; found = []; }
-      if (hits && hits === most) found.push({ centre: move(place, shift, a), off });
-    }
+  const ways = waysOut(lineEnds.filter((e) => distance(e, place) < Math.max(...sizes) + 150).map((e) => toLocal(place, e)));
+  const at = ({ x, y }: { x: number; y: number }) => move(place, Math.hypot(x, y), Math.atan2(y, x));
+  const near = (f: { x: number; y: number }) => Math.hypot(f.x, f.y) >= LOOK_M.min && Math.hypot(f.x, f.y) <= LOOK_M.max;
+  const found = circlesIn(ways, sizes);
+  const here = circleHere(ways, found, sizes, near);
+  if (here) return at(here);
+
+  // Perhaps one or two lines were shared from here. Many middles fit them equally well,
+  // so any will do. More than two that no circle explains do not show a middle, so a
+  // middle is not chosen by them.
+  const farAway = new Set(found.filter((c) => !near(c)).flatMap((c) => c.ways));
+  const own = ways.filter((w) => !farAway.has(w));
+  let [fits, most] = [[] as LatLon[], 0];
+  if (own.length) {
+    eachMiddleHere((x, y) => {
+      const n = Math.min(2, fitAt(x, y, own, sizes).ways.length);
+      if (!n || n < most) return;
+      if (n > most) [fits, most] = [[], n];
+      fits.push(at({ x, y }));
+    });
   }
-  if (!found.length) return null;
-  // With one or two ends, many middles fit equally well. Then any of them will do.
-  if (most < 3) return found[Math.min(found.length - 1, Math.floor(random() * found.length))]!.centre;
-  return found.reduce((a, b) => (b.off < a.off ? b : a)).centre;
+  if (!fits.length) return null;
+  return fits[Math.min(fits.length - 1, Math.floor(random() * fits.length))]!;
 }
 
 export interface Numbers { distanceM: number; movingS: number; elapsedS: number; climbM: number }

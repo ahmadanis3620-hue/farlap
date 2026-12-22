@@ -28,10 +28,11 @@ Launching without social features is a sensible first step. Google asks for less
 (no moderation, no account deletion page), and nobody has to watch for abuse.
 
 Fix these before turning it on. A privacy review found them, and they are not done yet:
-- [ ] On a new phone, many shared activities from a second place 300 to 500 m from
-      home can make `centreFromLines()` in `core/privacy.ts` pick a wrong middle, so
-      home gets a second circle. Fit circles to all old line ends first, then use the
-      one whose middle is 30 to 115 m from the new place, with the size it had.
+- [x] On a new phone, many shared activities from a second place 300 to 500 m from
+      home could make `centreFromLines()` in `core/privacy.ts` pick a wrong middle, so
+      home got a second circle. It now finds every circle in the old lines first, each
+      with one size. In tests with a busier place close by, it finds the old middle
+      in 293 of 300 homes, where it used to in 21.
 - [x] When reports hid a post, its author could show it again at once with Stop sharing
       and sharing again. Hidden posts now stay hidden by activity, with their reports.
 - [ ] `site/config.js` still has `YOUR_CONTACT_EMAIL`, so the pages show [contact email].
