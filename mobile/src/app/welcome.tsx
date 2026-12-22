@@ -6,7 +6,7 @@ import { Button, Choice, Icon, Row, Screen, T, type IconName } from '../ui/kit';
 import { space } from '../ui/theme';
 
 const POINTS: { icon: IconName; title: string; body: string }[] = [
-  { icon: 'gift-outline', title: 'Everything is free', body: 'No subscription, no ads, no locked features.' },
+  { icon: 'gift-outline', title: 'Everything is free', body: 'No subscription and no locked features.' },
   { icon: 'cellphone-lock', title: 'Your activities stay on this phone', body: 'You do not need an account. Nothing is shared unless you choose to share it.' },
   { icon: 'map-marker-path', title: 'Record, plan and look back', body: 'Runs, rides, walks and more, with routes, records and training trends.' },
 ];

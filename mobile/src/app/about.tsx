@@ -38,7 +38,7 @@ export default function About() {
         <T v="title" accessibilityRole="header">{BRAND.name}</T>
         <T tone="soft">Version {Constants.expoConfig?.version ?? 'unknown'}</T>
       </View>
-      <T>{BRAND.name} is free. There are no ads, no subscription and no locked features, and your data is never sold.</T>
+      <T>{BRAND.name} is free. There is no subscription and nothing is locked, and your data is never sold.</T>
       {problem ? <Notice kind="bad">{problem}</Notice> : null}
 
       <Section title="Your rights">
