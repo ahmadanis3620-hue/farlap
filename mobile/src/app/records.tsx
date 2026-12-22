@@ -1,14 +1,19 @@
 import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { formatClimb, formatDistance, formatDuration } from '../core/format';
+import { predictRaces } from '../core/predict';
 import { EFFORT_DISTANCES } from '../core/stats';
 import { SPORT_INFO, type Sport } from '../core/types';
-import { bestEfforts } from '../db/activities';
+import { bestEfforts, recentBest } from '../db/activities';
 import { useQuery } from '../db/changes';
 import { useSettings } from '../db/settings';
 import { activitySummaries, biggest } from '../features/editing';
 import { dayText, SPORT_OPTIONS } from '../ui/ActivityCard';
 import { Button, Card, Choice, Empty, ListRow, Loading, Notice, Screen, Section, T } from '../ui/kit';
+
+/** Efforts older than this do not say much about fitness now. */
+const RECENT_MS = 120 * 24 * 3600_000;
+const labelOf = (key: string) => EFFORT_DISTANCES.find((d) => d.key === key)?.label ?? key;
 
 const Value = ({ children }: { children: string }) => <T v="figure" style={{ fontSize: 18 }}>{children}</T>;
 
@@ -16,8 +21,8 @@ export default function Records() {
   const { units, weekStartsMonday } = useSettings();
   const [picked, setPicked] = useState<Sport | 'all'>('all');
   const { data, error } = useQuery('records', ['activity'], async () => {
-    const [efforts, all] = await Promise.all([bestEfforts(), activitySummaries()]);
-    return { efforts: new Map(efforts.map((e) => [e.key, e])), all };
+    const [efforts, all, recent] = await Promise.all([bestEfforts(), activitySummaries(), recentBest(Date.now() - RECENT_MS)]);
+    return { efforts: new Map(efforts.map((e) => [e.key, e])), all, predictions: predictRaces(recent) };
   });
   const present = useMemo(() => {
     const used = new Set(data?.all.map((a) => a.sport));
@@ -52,6 +57,17 @@ export default function Records() {
                   </Card>
                   <T v="small" tone="faint">Measured by GPS anywhere inside a run, walk, or hike. Clock time counts, pauses included.</T>
                 </Section>
+                {data.predictions.length ? (
+                  <Section title="Race predictions">
+                    <Card style={{ gap: 0 }}>
+                      {data.predictions.map((p) => (
+                        <ListRow key={p.key} title={labelOf(p.key)} detail={p.from.key === p.key ? 'Your best in the last 4 months' : `From your ${labelOf(p.from.key)} in ${formatDuration(p.from.seconds)}`}
+                          right={<Value>{formatDuration(Math.round(p.seconds / 5) * 5)}</Value>} />
+                      ))}
+                    </Card>
+                    <T v="small" tone="faint">A rough guide from your best efforts in the last 4 months, with Riegel’s formula. It assumes you train for the distance. Efforts inside easy runs make it too slow.</T>
+                  </Section>
+                ) : null}
                 <Section title="Biggest">
                   {present.length > 1 ? <Choice<Sport | 'all'> label="Sport" value={sport} onChange={setPicked} options={[{ value: 'all', label: 'All sports' }, ...present]} /> : null}
                   <Card style={{ gap: 0 }}>

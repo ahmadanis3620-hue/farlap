@@ -31,6 +31,7 @@ Farlap does about it. Everything is free.
 | Training calendar and totals | Journal tab | v1 |
 | Weekly goals and streaks | Today tab | v1 |
 | Best efforts from 400 m to marathon | Records | v1 |
+| Race time predictions | Records, with Riegel's published formula from recent best efforts | v1 |
 | Fitness trend | **Form**, from the published Banister model | v1 |
 | Effort score | **Load**, from published TRIMP and session-RPE methods | v1 |
 | Gear mileage | Gear, with a replace-at reminder | v1 |

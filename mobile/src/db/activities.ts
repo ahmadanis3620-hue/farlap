@@ -106,6 +106,16 @@ export async function importKeyExists(key: string): Promise<boolean> {
 export interface RecordRow extends EffortRow { activityId: string; startedAt: number; title: string }
 
 /** Best time for each distance across all activities. */
+/** The fastest time for each effort distance in activities since `since`, by key. */
+export async function recentBest(since: number): Promise<Record<string, number>> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<Row>(
+    'SELECT e.key, MIN(e.seconds) AS seconds FROM effort e JOIN activity a ON a.id = e.activity_id WHERE a.started_at >= ? GROUP BY e.key',
+    [since],
+  );
+  return Object.fromEntries(rows.map((r) => [r.key as string, r.seconds as number]));
+}
+
 export async function bestEfforts(): Promise<RecordRow[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<Row>(
