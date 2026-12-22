@@ -175,4 +175,20 @@ describe('phone and GPS clocks', () => {
     expect(late.session.clock!.offset).toBe(0);
     expect(late.points.length).toBeLessThanOrEqual(1);
   });
+  it('does not take late delivery for a wrong clock', () => {
+    // A busy phone hands fixes over 0.3 to 8 s late, and the lag keeps changing.
+    let seed = 7;
+    const lag = () => 300 + ((seed = (seed * 16807) % 2147483647) % 7700);
+    let s = m.startSession('x', 'run', T0, true);
+    const points: TrackPoint[] = [];
+    for (let i = 1; i <= 1800; i++) {
+      const r = m.onFixes(s, [{ t: T0 + i * 1000, ...at(i * 3), acc: 5 }], T0 + i * 1000 + lag());
+      s = r.session;
+      points.push(...r.points);
+    }
+    expect(s.clock!.offset).toBe(0);
+    expect(s.totals.distanceM).toBeGreaterThan(1799 * 3 - 10);
+    const gaps = points.slice(1).map((p, i) => p.t - points[i]!.t);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(1000);
+  });
 });

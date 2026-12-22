@@ -71,10 +71,15 @@ export function onFixes(s: Session, fixes: readonly RawFix[], now: number): FixR
   if (!fixes.length || s.interrupted) return { session: s, points: [] };
   const newest = Math.max(...fixes.map((f) => f.t));
   if (!Number.isFinite(newest)) return { session: s, points: [] };
-  const delays = [...(s.clock?.delays ?? []), now - newest].slice(-3);
-  const sorted = [...delays].sort((a, b) => a - b);
-  const typical = sorted[(sorted.length - 1) >> 1]!;
-  const offset = Math.abs(typical) > CLOCK_SLACK_MS ? Math.round(typical) : 0;
+  // Delivery can only add delay, so the smallest recent delay is the clock difference.
+  // The middle one would take a busy phone's lag for a wrong clock.
+  // A minute of batches: a busy phone can lag for many seconds in a row, a wrong clock is wrong every time.
+  const delays = [...(s.clock?.delays ?? []), now - newest].slice(-60);
+  const smallest = Math.min(...delays);
+  const before = s.clock?.offset ?? 0;
+  // Small changes are lag, not the clock. Following them would drop or stretch seconds of route.
+  const offset = Math.abs(smallest - before) <= CLOCK_SLACK_MS ? before
+    : Math.abs(smallest) > CLOCK_SLACK_MS ? Math.round(smallest) : 0;
   let session: Session = { ...s, clock: { offset, delays }, seenAt: now };
   if (offset !== 0 && delays.length < 2) return { session, points: [] };
   const points: TrackPoint[] = [];
