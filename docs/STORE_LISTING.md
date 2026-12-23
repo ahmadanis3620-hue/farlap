@@ -65,7 +65,9 @@ Crews, take on Quests, and share a Safety link so family can follow you live.
 
 Google also asks for a short video: open the app, tap Start, show the explanation
 screen, the permission prompt and the notification, turn the screen off, turn it back
-on, and finish.
+on, and finish. The Android workflow films exactly that on its emulator after each
+test: download the `play-foreground-service-video` artifact from the run, upload it
+to YouTube as unlisted, and paste the link into the form.
 
 Farlap does **not** request background location, so that separate form does not apply.
 

@@ -3,6 +3,9 @@ screen off, restarts Google Play services, kills the app mid-recording, recovers
 and saves.
 
     python device_test.py <apk> <folder for screenshots>
+
+With "video" after the folder, it films the short recording Google Play asks for
+instead (see video()).
 """
 import re
 import subprocess
@@ -201,10 +204,59 @@ def main() -> None:
     print("PASS", flush=True)
 
 
+def video() -> None:
+    """The video for Google Play's foreground service form: open the app, tap Start,
+    the explanation, the permission prompt, the notification, the screen off and on,
+    and Finish. A fresh install, so the prompt shows again."""
+    adb("uninstall", APP, check=False)
+    adb("install", APK)
+    adb("logcat", "-c", check=False)
+    adb("emu", "geo", "fix", str(LON0), str(LAT0), "20")
+    adb("shell", "rm", "-f", "/sdcard/fgs.mp4", check=False)
+    film = subprocess.Popen(["adb", "shell", "screenrecord", "--bit-rate", "6000000", "--time-limit", "170", "/sdcard/fgs.mp4"])
+    time.sleep(2)
+    try:
+        adb("shell", "monkey", "-p", APP, "-c", "android.intent.category.LAUNCHER", "1")
+        tap("Get started", 60)
+        time.sleep(1.5)
+        tap("Go(, tab.*)?")
+        time.sleep(1.5)
+        tap("Start run")
+        time.sleep(3)  # Long enough to read the explanation.
+        tap("Continue")
+        tap("Allow", 8, optional=True)
+        time.sleep(2)
+        tap("While using the app|Only this time", 15)
+        walk = Walk()
+        walk.go(12)
+        adb("shell", "cmd", "statusbar", "expand-notifications")
+        walk.go(5)
+        adb("shell", "cmd", "statusbar", "collapse")
+        walk.go(3)
+        adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
+        walk.go(8)
+        adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+        adb("shell", "wm", "dismiss-keyguard", check=False)
+        walk.go(6)
+        tap("Pause")
+        time.sleep(1.5)
+        tap("Finish")
+        time.sleep(2)
+        tap("Save", 15)
+        time.sleep(5)
+    finally:
+        adb("shell", "pkill", "-INT", "screenrecord", check=False)
+        film.wait(timeout=30)
+        time.sleep(2)
+        (OUT / "play-foreground-service.mp4").write_bytes(adb("exec-out", "cat", "/sdcard/fgs.mp4", binary=True))
+        print("[video] play-foreground-service.mp4", flush=True)
+
+
+FILMING = sys.argv[3:] == ["video"]
 try:
-    main()
+    video() if FILMING else main()
 finally:
     log = adb("logcat", "-d", "-v", "time", check=False)
-    (OUT / "logcat.txt").write_text(log, encoding="utf-8")
+    (OUT / ("logcat-video.txt" if FILMING else "logcat.txt")).write_text(log, encoding="utf-8")
     crash = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or "ReactNativeJS" in l and " E/" in l]
     print("\n".join(crash[-15:]), flush=True)

@@ -34,6 +34,10 @@ jobs:
           if grep -E "ACCESS_BACKGROUND_LOCATION|RECORD_AUDIO|CAMERA|READ_MEDIA|READ_EXTERNAL|AD_ID" permissions.txt; then
             echo "::error::A permission appeared that Farlap does not need"; exit 1
           fi
+          # Health Connect: its permissions, and the screen that shows the privacy policy for them.
+          grep -q "android.permission.health.READ_EXERCISE" permissions.txt || { echo "::error::Health Connect permissions are missing"; exit 1; }
+          "$AAPT" dump xmltree "$APK" --file AndroidManifest.xml > manifest.txt
+          grep -q "HealthPrivacyActivity" manifest.txt || { echo "::error::The Health Connect privacy screen is missing"; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: farlap-test-apk, path: mobile/android/app/build/outputs/apk/release/app-release.apk, retention-days: 14 }
 
@@ -58,10 +62,16 @@ jobs:
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: python3 mobile/scripts/device_test.py apk/app-release.apk shots
+          # Then the video for Google Play's foreground service form. It never fails the test.
+          script: |
+            python3 mobile/scripts/device_test.py apk/app-release.apk shots
+            python3 mobile/scripts/device_test.py apk/app-release.apk shots video || echo ::warning::The Play video was not made
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: device-test, path: shots, retention-days: 14 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: play-foreground-service-video, path: shots/play-foreground-service.mp4, if-no-files-found: warn, retention-days: 30 }
 
   publish:
     # Only builds that passed the recording test reach the download page.
