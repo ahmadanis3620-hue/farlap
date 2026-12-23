@@ -275,6 +275,12 @@ def main() -> None:
     print("PASS", flush=True)
 
 
+# Where Pause is on the 720x1600 screen the video is filmed on. Android cannot read the
+# screen while the map follows a moving dot, and reading it before the walk took half a
+# minute of standing still, long enough for the run to pause itself on film.
+PAUSE_AT = (531, 1376)
+
+
 def video() -> None:
     """The video for Google Play's foreground service form: open the app, tap Start,
     the explanation, the permission prompts, the recording, then Home so the app is in
@@ -305,11 +311,6 @@ def video() -> None:
         tap("Allow", 8, optional=True)
         time.sleep(2)
         tap("While using the app|Only this time", 15)
-        # Found before the walk starts: Android cannot read the screen while the map
-        # follows a moving dot, because the screen never goes still.
-        started, pause_at = time.time(), None
-        while not pause_at and time.time() < started + 40:
-            pause_at = find("Pause")
         walker.start()
         time.sleep(12)  # A few seconds of the route on the map.
         # In the background, as when the phone goes into a pocket.
@@ -321,8 +322,7 @@ def video() -> None:
             adb("shell", "cmd", "statusbar", "collapse")
             adb("shell", "monkey", "-p", APP, "-c", "android.intent.category.LAUNCHER", "1")
         time.sleep(8)  # The distance went on growing while the app was away.
-        if pause_at:
-            adb("shell", "input", "tap", str(pause_at[0]), str(pause_at[1]))
+        adb("shell", "input", "tap", *map(str, PAUSE_AT))
         walker.stop()  # Paused, so the screen goes still and can be read again.
         time.sleep(1.5)
         if not tap("Finish", 15, optional=True):
