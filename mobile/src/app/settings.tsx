@@ -1,6 +1,8 @@
 import { router, Stack, type Href } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { useSession } from '../backend/auth';
+import { BRAND } from '../config/brand';
 import { formatClimb } from '../core/format';
 import type { Privacy, Units } from '../core/types';
 import { bump, useQuery } from '../db/changes';
@@ -105,6 +107,8 @@ export default function SettingsScreen() {
             <ListRow icon="account-circle-outline" title={session.userId ? 'Your profile' : 'Account'} detail={session.email ?? 'Optional. For following people, Crews and Quests.'}
               onPress={() => router.push((session.status === 'signed_out' ? '/sign-in' : '/account') as Href)} />
           )}
+          <ListRow icon="message-text-outline" title="Send feedback" detail="What went wrong, or what is missing"
+            onPress={() => void WebBrowser.openBrowserAsync(BRAND.feedbackUrl).catch(() => undefined)} />
           <ListRow icon="information-outline" title="About" detail="Version, privacy, terms and credits" onPress={() => router.push('/about' as Href)} />
         </Card>
       </Section>

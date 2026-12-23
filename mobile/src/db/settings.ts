@@ -35,13 +35,15 @@ export interface Settings {
   healthSave: boolean;
   /** When workouts were last brought in from Apple Health, so the next time only reads newer ones. */
   healthReadAt: number | null;
+  /** Set once Farlap has asked for a rating in the store. It never asks again. */
+  reviewAsked: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   units: 'metric', lastSport: 'run', autoPause: true, voice: true, keepAwake: false,
   defaultPrivacy: 'private', trimM: 200, maxHr: null, restHr: null, weekStartsMonday: true,
   welcomed: false, locationExplained: false, secret: '', healthSave: false, healthReadAt: null,
-  stepVoice: true, plan: null, voiceEvery: 'split', countdown: false, appearance: 'system',
+  stepVoice: true, plan: null, voiceEvery: 'split', countdown: false, appearance: 'system', reviewAsked: false,
 };
 
 export type VoiceEvery = 'split' | 'half' | 'min5' | 'min10';

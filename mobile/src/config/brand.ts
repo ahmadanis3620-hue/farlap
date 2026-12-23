@@ -6,4 +6,6 @@ export const BRAND = {
   name: 'Farlap',
   tagline: 'Every run, ride and ramble. Free.',
   siteUrl: 'https://ahmaddataguru.com/farlap',
+  /** How to reach us. A page, so the way can change without an app update. */
+  feedbackUrl: 'https://ahmaddataguru.com/farlap/feedback.html',
 } as const;

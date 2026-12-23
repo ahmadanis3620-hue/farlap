@@ -45,7 +45,8 @@ export default function About() {
         <Card>
           <ListRow icon="shield-check-outline" title="Privacy policy" onPress={() => open(`${BRAND.siteUrl}/privacy.html`)} />
           {isSocialAvailable() ? <ListRow icon="file-document-outline" title="Terms of use" onPress={() => open(`${BRAND.siteUrl}/terms.html`)} /> : null}
-          <ListRow icon="email-outline" title="Contact us" detail="Our address, for questions, reports, and your data" onPress={() => open(`${BRAND.siteUrl}/terms.html#contact`)} />
+          <ListRow icon="email-outline" title="Contact us" detail="For questions, reports, and your data"
+            onPress={() => open(isSocialAvailable() ? `${BRAND.siteUrl}/terms.html#contact` : BRAND.feedbackUrl)} />
         </Card>
       </Section>
 

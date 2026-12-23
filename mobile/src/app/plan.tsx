@@ -25,7 +25,6 @@ function Choose() {
   const [kind, setKind] = useState<PlanKind>('start');
   const [days, setDays] = useState(0);
   const [busy, setBusy] = useState(false);
-  const info = PLAN_INFO[kind];
   const begin = async () => {
     setBusy(true);
     try {

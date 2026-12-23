@@ -6,6 +6,7 @@ import type { Privacy } from '../core/types';
 import { useSettings } from '../db/settings';
 import { healthAvailable, healthProblem, sendToHealth } from '../features/health';
 import { matchActivity } from '../features/stretches';
+import { askForReviewOnce } from '../features/review';
 import { noteWorkout } from '../features/training';
 import * as recorder from '../recording/recorder';
 import { useRecorder } from '../recording/recorder';
@@ -48,6 +49,9 @@ export default function Finish() {
       void matchActivity(a.id).catch(() => undefined);
       if (useSettings.getState().healthSave && healthAvailable()) {
         void sendToHealth(a.id).catch((e: unknown) => Alert.alert('Not saved to Apple Health', `Your activity is saved in Farlap. ${healthProblem(e)}`));
+      } else {
+        // Not together with the Apple Health answer, which may need the screen.
+        void askForReviewOnce().catch(() => undefined);
       }
       router.dismissAll();
       router.push(`/activity/${a.id}` as Href);

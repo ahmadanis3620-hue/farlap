@@ -86,6 +86,13 @@ export async function listActivities(q: ActivityQuery = {}): Promise<Activity[]>
   return rows.map(toActivity);
 }
 
+/** How many activities were recorded with Farlap itself, not brought in from elsewhere. */
+export async function countRecorded(): Promise<number> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM activity WHERE source = 'recorded'");
+  return row?.n ?? 0;
+}
+
 export async function getActivity(id: string): Promise<Activity | null> {
   const db = await getDb();
   const r = await db.getFirstAsync<Row>('SELECT * FROM activity WHERE id = ?', [id]);
