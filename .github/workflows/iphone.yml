@@ -27,10 +27,15 @@ jobs:
       - run: cd ios && pod install
       - name: Build for the simulator
         if: inputs.simulator
+        # Expo's module scan gives up after 5 seconds on a busy Mac and says to build again.
         run: |
-          xcodebuild -workspace ios/Farlap.xcworkspace -scheme Farlap -configuration Release \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 \
-            -derivedDataPath build/sim -quiet
+          for try in 1 2; do
+            xcodebuild -workspace ios/Farlap.xcworkspace -scheme Farlap -configuration Release \
+              -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 \
+              -derivedDataPath build/sim -quiet && break
+            [ "$try" = 2 ] && exit 1
+            echo "::warning::The simulator build failed, so it is built again"
+          done
       - name: Record a simulated run
         if: inputs.simulator
         run: bash scripts/iphone_test.sh build/sim/Build/Products/Release-iphonesimulator/Farlap.app shots
@@ -54,9 +59,13 @@ jobs:
         with: { name: iphone-test, path: mobile/shots, retention-days: 14 }
       - name: Build for iPhone
         run: |
-          xcodebuild -workspace ios/Farlap.xcworkspace -scheme Farlap -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath build/phone CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet
+          for try in 1 2; do
+            xcodebuild -workspace ios/Farlap.xcworkspace -scheme Farlap -configuration Release \
+              -sdk iphoneos -destination 'generic/platform=iOS' \
+              -derivedDataPath build/phone CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet && break
+            [ "$try" = 2 ] && exit 1
+            echo "::warning::The iPhone build failed, so it is built again"
+          done
           mkdir -p Payload && cp -R build/phone/Build/Products/Release-iphoneos/Farlap.app Payload/
           zip -qry farlap-iphone.ipa Payload && ls -la farlap-iphone.ipa
       - name: Make a second copy that asks for Apple Health

@@ -10,6 +10,11 @@ xcrun simctl io booted screenshot "$OUT/safari-1-open.png"
 cat > "$OUT/safari.yaml" <<YAML
 appId: com.apple.mobilesafari
 ---
+# A question left over from an earlier test would cover the page.
+- runFlow:
+    when: { visible: "Open in .*" }
+    commands:
+      - tapOn: "Cancel"
 - extendedWaitUntil: { visible: "Every run, ride and ramble.*", timeout: 30000 }
 # A new simulator shows a Safari tip on top of the page, which hides the buttons
 # under it. A tap on the page next to it closes it.

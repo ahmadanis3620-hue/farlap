@@ -17,11 +17,12 @@ xcrun simctl install "$UDID" "$APP_PATH"
 xcrun simctl launch "$UDID" "$ID" >/dev/null
 sleep 8
 # Opens a screen by its link, then runs the steps. iOS asks before an app opens its own
-# link, so the answer is given when the question comes. "-" stays on the screen there is.
+# link, and on a slow Mac the question can come many seconds later: one look for it
+# lasts about 7 seconds, so it looks three times. "-" stays on the screen there is.
 flow() {
   local name="$1" link="$2"; shift 2
   { printf 'appId: %s\n---\n' "$ID"
-    [ "$link" = - ] || printf -- '- openLink: "farlap://%s"\n- tapOn: { text: "Open", optional: true }\n' "$link"
+    [ "$link" = - ] || printf -- '- openLink: "farlap://%s"\n- repeat:\n    times: 3\n    commands:\n      - tapOn: { text: "Open", optional: true }\n' "$link"
     printf '%s\n' "$*"; } > "$OUT/$name.yaml"
   maestro --device "$UDID" test "$OUT/$name.yaml"
 }
