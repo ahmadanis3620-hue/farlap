@@ -13,6 +13,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { restore as restoreSafetyLink } from '../backend/safety';
 import { syncNow } from '../backend/share';
+import { useDiagnostics } from '../config/diagnostics';
 import { onChange } from '../db/changes';
 import { loadSettings, useSettings } from '../db/settings';
 import { Button, Empty, Screen } from '../ui/kit';
@@ -21,6 +22,7 @@ import { font, useTheme } from '../ui/theme';
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
+  useDiagnostics();
   const { c, dark } = useTheme();
   const [fontsReady, fontError] = useFonts({ BricolageGrotesque_600SemiBold, BricolageGrotesque_700Bold });
   const ready = useSettings((s) => s.ready);
