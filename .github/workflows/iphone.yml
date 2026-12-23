@@ -35,14 +35,17 @@ jobs:
         if: inputs.simulator
         run: bash scripts/iphone_test.sh build/sim/Build/Products/Release-iphonesimulator/Farlap.app shots
       - name: Try Apple Health on the simulator
+        id: health
         if: always() && inputs.simulator
         continue-on-error: true
         run: bash scripts/iphone_health_test.sh build/sim/Build/Products/Release-iphonesimulator/Farlap.app shots
       - name: Open the training screens and share a picture
+        id: screens
         if: always() && inputs.simulator
         continue-on-error: true
         run: bash scripts/iphone_screens_test.sh shots
       - name: Open the browser version in Safari
+        id: safari
         if: always() && inputs.simulator
         continue-on-error: true
         run: bash scripts/iphone_safari_test.sh https://ahmaddataguru.com/farlap/app/ shots
@@ -57,6 +60,7 @@ jobs:
           mkdir -p Payload && cp -R build/phone/Build/Products/Release-iphoneos/Farlap.app Payload/
           zip -qry farlap-iphone.ipa Payload && ls -la farlap-iphone.ipa
       - name: Make a second copy that asks for Apple Health
+        id: healthcopy
         # Sideloadly may refuse it or drop the permission, depending on the Apple Account.
         # The first copy then still works, without Apple Health.
         continue-on-error: true
@@ -66,6 +70,21 @@ jobs:
           (cd health && zip -qry ../farlap-iphone-health.ipa Payload) && ls -la farlap-iphone-health.ipa
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: farlap-iphone, path: "mobile/farlap-iphone*.ipa", retention-days: 14 }
+      - name: Say which extra checks failed
+        # The steps above that may fail still get a green tick, so this lists them.
+        if: always()
+        env:
+          RESULTS: "Apple Health test=${{ steps.health.outcome }};Training screens and picture test=${{ steps.screens.outcome }};Safari test=${{ steps.safari.outcome }};Copy with Apple Health=${{ steps.healthcopy.outcome }}"
+        run: |
+          echo "### Extra checks" >> "$GITHUB_STEP_SUMMARY"
+          IFS=';'
+          for r in $RESULTS; do
+            case "$r" in
+              *=failure) echo "::warning::${r%=*} failed"; echo "- ${r%=*}: FAILED" >> "$GITHUB_STEP_SUMMARY" ;;
+              *=success) echo "- ${r%=*}: passed" >> "$GITHUB_STEP_SUMMARY" ;;
+              *) echo "- ${r%=*}: did not run" >> "$GITHUB_STEP_SUMMARY" ;;
+            esac
+          done
 
   publish:
     # Separate, so that nothing from npm or CocoaPods ever runs with write access.

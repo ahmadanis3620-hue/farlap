@@ -256,12 +256,20 @@ read the code).
 
 Done by 23 December 2026:
 - The Play foreground service video: the Android workflow films it on the emulator
-  after each test (artifact `play-foreground-service-video`).
+  after each test (artifact `play-foreground-service-video`). The first run with it
+  stopped before the emulator because the free build minutes ran out, so the video
+  is made on the next Android run.
 - Store screenshots and the Play banner, in `docs/store` (`store_images.mjs`).
 - Apple Health on iPhone and Health Connect on Android.
 - The rating prompt after the third recording, a "Send feedback" page, and share
   pictures of an activity.
 - The two privacy items in RELEASE.md.
+
+Waiting for build minutes (the 1st of the month, or a public repo):
+- Run the Android workflow by hand for the emulator test and the video.
+- Run the iPhone workflow to check Apple Health and the share picture on the
+  simulator. The last run found two test mistakes, now fixed; its summary now lists
+  any extra check that failed.
 
 Still to do, once the accounts exist:
 - Signed store builds for both stores, and the forms in STORE_LISTING.md.
