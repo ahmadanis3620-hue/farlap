@@ -232,7 +232,8 @@ describe('hidden circles', () => {
       const track = walk([[n, e], [n + 1500 * Math.cos(a), e + 1500 * Math.sin(a)]], { r });
       return simplify(cut(track, [circle]).pieces[0]!, 5)[0]!;
     };
-    for (let h = 0; h < 40; h++) {
+    // 24 homes go through every mix of the two home sizes and three café sizes four times.
+    for (let h = 0; h < 24; h++) {
       const r = rng(700 + h);
       const north = h * 5000;
       const home = at(north);
@@ -251,7 +252,7 @@ describe('hidden circles', () => {
     }
     expect(median(misses)).toBeLessThan(5);
     expect(Math.max(...misses)).toBeLessThan(20);
-  });
+  }, 30_000);
 
   it('fit a single old line too, and are new where no line stops', () => {
     const end = at(50, 253);

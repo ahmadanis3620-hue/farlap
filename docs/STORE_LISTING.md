@@ -120,5 +120,10 @@ tracking.
 ## Pictures needed
 
 - Icon, 512 x 512: `mobile/assets/icon.png`, reduced
-- Feature graphic, 1024 x 500
-- At least 4 phone screenshots, from the emulator test or a real phone
+- Feature graphic, 1024 x 500: `docs/store/play/feature-graphic.png`
+- Phone screenshots: 8 in `docs/store/play` (1080 x 1920) and 8 in `docs/store/apple`
+  (1320 x 2868, the 6.9-inch size Apple asks for). The first two say "Free. No account.
+  No subscription." and show the start and end hidden.
+- Made from the browser version with sample activities in two London parks:
+  `node mobile/scripts/store_images.mjs <address of the browser version> <folder>`.
+  Make them again after the screens change. It takes about two minutes.

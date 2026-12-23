@@ -57,6 +57,7 @@ Farlap does about it. Everything is free.
 | Groups | **Crews** | v1 |
 | Time-boxed goals with others | **Quests** | v1 |
 | Share live location with family | **Safety link**, which expires | v1 |
+| Post a run to a story or a chat | **Share a picture**: route, distance, time and pace, 1080 x 1920, with the start, end and private places hidden as in a shared copy. A browser saves it instead | v1 |
 | Hide home address | Start and end trimmed on the phone, before upload | v1 |
 | Report and block | Required by both stores | v1 |
 | Push notifications, direct messages | Extra services and moderation | Later |

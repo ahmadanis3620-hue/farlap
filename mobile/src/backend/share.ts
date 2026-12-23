@@ -57,7 +57,7 @@ export function buildShare(
 }
 
 /** Joining two legs would draw a line that nobody travelled. */
-function splitAtPauses(piece: TrackPoint[]): TrackPoint[][] {
+export function splitAtPauses(piece: TrackPoint[]): TrackPoint[][] {
   const legs: TrackPoint[][] = [];
   for (const p of piece) {
     const leg = legs[legs.length - 1];

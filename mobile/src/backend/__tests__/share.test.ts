@@ -14,6 +14,7 @@ import {
 } from '../../db/sync';
 import type { Share } from '../api';
 import { BackendError } from '../errors';
+import { pictureOf } from '../../features/picture';
 import { buildShare, syncNow } from '../share';
 
 /** A pretend server that remembers what each account has shared. */
@@ -517,6 +518,42 @@ describe('one circle for one place', () => {
     server.calls = 0;
     await syncNow();
     expect(server.calls).toBe(0);
+  });
+});
+
+describe('a picture of an activity', () => {
+  const nearestIn = (pieces: LatLon[][], to: LatLon = track[0]!) => Math.min(...pieces.map((p) => distanceToPath(to, p)));
+
+  it('hides what a shared copy hides, and shows its numbers', async () => {
+    const a = await add();
+    await syncNow();
+    const picture = (await pictureOf(a.id))!;
+    const copy = post(a.id)!;
+    const online = copy.pieces.map(decodePolyline);
+    expect(picture.pieces).toHaveLength(online.length);
+    // The same circles, give or take the rounding of the copy online.
+    expect(nearestIn(picture.pieces)).toBeCloseTo(nearestIn(online), -1);
+    expect(nearestIn(picture.pieces, track[track.length - 1])).toBeCloseTo(nearestIn(online, track[track.length - 1]), -1);
+    expect(Math.round(picture.numbers.distanceM)).toBe(copy.distanceM);
+    expect(Math.round(picture.numbers.movingS)).toBe(copy.movingS);
+    expect(picture.numbers.distanceM).not.toBe(a.distanceM);
+  });
+
+  it('never shows more than a copy that is online, even when less is hidden now', async () => {
+    const a = await add();
+    await syncNow();
+    const online = nearestIn(post(a.id)!.pieces.map(decodePolyline));
+    await saveSettings({ trimM: 0 });
+    expect(nearestIn((await pictureOf(a.id))!.pieces)).toBeCloseTo(online, -1);
+  });
+
+  it('hides the ends of an activity that was never shared', async () => {
+    const a = await add({ privacy: 'private' });
+    await syncNow();
+    expect(post(a.id)).toBeUndefined();
+    // A start is at least 100 m inside its circle, see ROOM_M.
+    expect(nearestIn((await pictureOf(a.id))!.pieces)).toBeGreaterThan(99);
+    expect(await pictureOf('gone')).toBeNull();
   });
 });
 

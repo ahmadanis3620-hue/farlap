@@ -1,6 +1,6 @@
 /**
  * Uses the browser version the way GitHub Pages serves it: a base folder and no special headers.
- * Records a short activity, reloads in the middle of it, continues, and saves.
+ * Records a short activity, reloads in the middle of it, continues, saves, and saves a picture of it.
  *   node scripts/web_test.mjs <built folder> /farlap/app <chromium|webkit> <folder for screenshots>
  * Needs `npm install --no-save playwright`. WebKit works on a Mac. Its Windows build cannot store databases.
  */
@@ -61,9 +61,18 @@ try {
   await shot('3-saved');
   const km = Number(/Distance\s*([\d.]+)\s*km/.exec(await page.locator('body').innerText())?.[1]);
   if (!(km >= 0.02 && km <= 0.05)) throw new Error(`Expected about 0.03 km, got ${km}`);
+  // A browser cannot hand a picture to other apps, so it saves one at the size of a story.
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByText('Share a picture', { exact: true }).click();
+  const [saved] = await Promise.all([page.waitForEvent('download'), tap('Save picture')]);
+  const png = fs.readFileSync(await saved.path());
+  const size = `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`;
+  if (size !== '1080x1920') throw new Error(`Expected a 1080x1920 picture, got ${size}`);
+  fs.writeFileSync(path.join(out, `${engine}-4-picture-saved.png`), png);
+  await shot('4-picture');
   await page.goto(`${url}/journal`); // Not a real file, so this also proves refreshing works.
   await page.getByText(/1 activit/).first().waitFor();
-  await shot('4-journal');
+  await shot('5-journal');
 } catch (e) {
   failed = e;
   await shot('failed').catch(() => undefined);

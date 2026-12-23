@@ -102,6 +102,7 @@ await open('/form'); await shot('form', 1500);
 await open('/records'); await shot('records', 1500);
 await open('/heatmap'); await shot('heatmap', 5000);
 await open('/journal'); await page.getByText('Regent’s Park loops').last().click(); await shot('activity', 5000);
+await button('More options').click(); await text('Share a picture').click(); await button('Save picture').waitFor(); await shot('picture', 1500);
 
 await open('/go');
 await page.waitForTimeout(1500);
@@ -110,22 +111,40 @@ await page.clock.runFor(800);
 await text('Continue').click();
 await page.clock.runFor(1500);
 const speed = 1000 / 322;
-for (let s = 0, a = 0.4; s < 25 * 60; s += 3) {
+let a = 0.4;
+const fix = (seconds) => {
   const [la, lo] = at(REGENTS, a);
-  await page.evaluate(([x, y, z]) => window.__fix(x, y, z), [la, lo, 35 + 14 * Math.sin(a * 2)]);
+  a += (seconds * speed) / radiusM(REGENTS);
+  return page.evaluate(([x, y, z]) => window.__fix(x, y, z), [la, lo, 35 + 14 * Math.sin(a * 2)]);
+};
+for (let s = 0; s < 6 * 60; s += 3) {
+  await fix(3);
   await page.clock.fastForward(3000);
-  a += (3 * speed) / radiusM(REGENTS);
+  // Real time to store each position and draw the map, or the app falls behind.
+  await page.waitForTimeout(150);
 }
-await shot('recording', 6000);
+// The last few in real time, until the app has caught up and says it is recording.
+for (let i = 0; i < 20; i++) {
+  await fix(1);
+  await page.waitForTimeout(1000);
+  if (await text('Recording').isVisible()) break;
+}
+await shot('recording', 0);
+// Last, because a plan changes what the Go tab starts.
+await open('/plan'); await button('Start this plan').click(); await text('Week 1').waitFor(); await shot('plan', 1500);
 
 // ---- Lay the pictures out ----
 const font = pathToFileURL(path.join(HERE, '../../site/fonts/BricolageGrotesque_700Bold.ttf')).href;
 const MARK = 'M751 384C722 282 646 240 554 240C507 240 477 253 446 271L227 405C165 443 132 505 132 577C132 696 222 785 336 785C378 785 411 775 444 755L593 661';
 const mark = (style) => `<svg viewBox="80 187 864 651" style="${style}"><path d="${MARK}" fill="none" stroke="#fff" stroke-width="103" stroke-linecap="round" stroke-linejoin="round"/><circle cx="853.500" cy="527" r="88" fill="#4FD6B0"/></svg>`;
 const base = `@font-face{font-family:B;src:url('${font}')}*{box-sizing:border-box;margin:0}body{background:#4A2260;color:#fff;font-family:B;overflow:hidden;position:relative}`;
+// The first two say what sets Farlap apart: free, no account, and home kept hidden.
+const FREE = 'Free. No account. No subscription.';
 const PANELS = [
-  ['recording', 'Record your route, pace and climb'],
+  ['recording', 'Record your route, pace and climb', FREE],
+  ['picture', 'Share a picture, never your address', 'Your start and end stay hidden'],
   ['activity', 'Look back at every kilometre'],
+  ['plan', 'Free training plans that fit your week'],
   ['heatmap', 'Your own map of everywhere you go'],
   ['today', 'Weekly goals and streaks'],
   ['form', 'See your training build up'],
@@ -141,11 +160,12 @@ async function render(file, w, h, css, body) {
   await layout.screenshot({ path: path.join(OUT, file) });
 }
 for (const [folder, w, h, head, size, phone] of [['play', 1080, 1920, 340, 78, 800], ['apple', 1320, 2868, 500, 112, 1072]]) {
-  for (const [i, [name, title]] of PANELS.entries()) {
+  for (const [i, [name, title, sub]] of PANELS.entries()) {
     await render(`${folder}/${i + 1}-${name}.png`, w, h,
-      `h1{height:${head}px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:${size}px;line-height:1.08;letter-spacing:-.02em;text-wrap:balance;padding:${head * 0.12}px ${w * 0.08}px 0}
+      `h1{height:${head}px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:${size}px;line-height:1.08;letter-spacing:-.02em;text-wrap:balance;padding:${head * 0.12}px ${w * 0.08}px 0}
+       small{display:block;font-size:.42em;letter-spacing:0;color:#4FD6B0;margin-top:.45em}
        img{display:block;width:${phone}px;margin:${head * 0.08}px auto 0;border-radius:${phone * 0.075}px;box-shadow:0 0 0 ${phone * 0.014}px #2B1239}`,
-      `<h1>${title}</h1><img src="${pathToFileURL(shots[name]).href}">`);
+      `<h1>${title}${sub ? `<small>${sub}</small>` : ''}</h1><img src="${pathToFileURL(shots[name]).href}">`);
   }
 }
 await render('play/feature-graphic.png', 1024, 500,

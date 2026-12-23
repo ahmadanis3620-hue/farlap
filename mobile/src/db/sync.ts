@@ -127,6 +127,22 @@ export async function markSending(account: string, id: string): Promise<Rules | 
   });
 }
 
+/**
+ * What all shared copies of an activity hid, together: the most that any copy hid
+ * around each spot, and the numbers that went online with a line. Something else
+ * made from the activity, such as a picture, must not show more than that.
+ */
+export async function sharedRules(id: string): Promise<Rules | null> {
+  const db = await getDb();
+  const all = (await db.getAllAsync<{ rules: string }>('SELECT rules FROM shared_copy WHERE activity_id = ? AND rules IS NOT NULL', [id]))
+    .map((r) => readRules(r.rules)).filter((r): r is Rules => r !== null);
+  if (!all.length) return null;
+  const hidden: Rules['hidden'] = {};
+  for (const r of all) for (const [spot, m] of Object.entries(r.hidden)) hidden[spot] = Math.max(hidden[spot] ?? 0, m);
+  const withLine = all.find((r) => r.line && r.numbers);
+  return { ends: all.find((r) => r.ends.length)?.ends ?? [], hidden, line: Boolean(withLine), numbers: withLine?.numbers ?? null };
+}
+
 /** Call before sending too, because the answer of the server can get lost. */
 export async function keepRules(account: string, id: string, rules: Rules): Promise<void> {
   await inTransaction((db) => db.runAsync('UPDATE shared_copy SET rules = ? WHERE account = ? AND activity_id = ?', [JSON.stringify(rules), account, id]));

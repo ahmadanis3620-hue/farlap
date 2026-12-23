@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Alert, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -79,6 +79,7 @@ function Menu({ activity: a, open, onClose, onDeleting }: { activity: Activity; 
         <Pressable style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel="Close menu" onPress={onClose} />
         <View accessibilityViewIsModal style={{ backgroundColor: c.card, borderTopLeftRadius: radius.l, borderTopRightRadius: radius.l, padding: space.l, paddingBottom: space.l + inset.bottom }}>
           <ListRow icon="pencil-outline" title="Edit" onPress={pick(() => router.push(`/activity/edit/${a.id}`))} />
+          <ListRow icon="image-outline" title="Share a picture" detail="For a story or a message. Private places stay hidden." onPress={pick(() => router.push(`/activity/picture/${a.id}` as Href))} />
           {a.preview ? (
             <>
               <ListRow icon="export-variant" title="Export as GPX" detail="A file other apps can open. It contains the full route." onPress={pick(share)} />
