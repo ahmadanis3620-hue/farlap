@@ -142,11 +142,18 @@ export function ListRow({ title, detail, icon, right, onPress }: { title: string
   return onPress ? <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => pressed && { opacity: 0.6 }}>{body}</Pressable> : body;
 }
 
+/** The whole row flips the switch, and a screen reader hears one switch with its name. */
 export function SwitchRow({ title, detail, value, onChange }: { title: string; detail?: string; value: boolean; onChange: (v: boolean) => void }) {
   const { c } = useTheme();
-  return <ListRow title={title} detail={detail} right={
-    <Switch accessibilityLabel={title} value={value} onValueChange={onChange} trackColor={{ true: c.go, false: c.line }} thumbColor="#FFFFFF" />
-  } />;
+  return (
+    <Pressable accessibilityRole="switch" accessibilityLabel={title} accessibilityHint={detail} accessibilityState={{ checked: value }} onPress={() => onChange(!value)}>
+      <ListRow title={title} detail={detail} right={
+        <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <Switch value={value} trackColor={{ true: c.go, false: c.line }} thumbColor="#FFFFFF" />
+        </View>
+      } />
+    </Pressable>
+  );
 }
 
 /** Pick one of a few options. */

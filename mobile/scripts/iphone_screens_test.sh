@@ -11,6 +11,7 @@ UDID=$(xcrun simctl list devices booted -j | python3 -c "
 import json, sys
 print([d['udid'] for l in json.load(sys.stdin)['devices'].values() for d in l][0])")
 
+# A row with details is read out as "title, details", so its taps end in .*
 # Opens a screen by its link, then runs the steps. iOS asks before an app opens its own
 # link, so the answer is given when the question comes. "-" stays on the screen there is.
 flow() {
@@ -26,7 +27,7 @@ sleep 5
 flow screens-workouts workouts '
 - extendedWaitUntil: { visible: "Any time", timeout: 30000 }
 - takeScreenshot: 12-workouts
-- tapOn: "Run and walk"
+- tapOn: "Run and walk.*"
 - extendedWaitUntil: { visible: "Start run", timeout: 20000 }
 - assertVisible: "Run and walk"
 - takeScreenshot: 13-go-with-workout'
@@ -53,7 +54,7 @@ flow screens-picture journal '
 - tapOn: { text: ".*, Run, .*", index: 0 }
 - extendedWaitUntil: { visible: "More options", timeout: 20000 }
 - tapOn: "More options"
-- tapOn: "Share a picture"
+- tapOn: "Share a picture.*"
 - extendedWaitUntil: { visible: "Share picture", timeout: 20000 }
 - takeScreenshot: 18-picture
 - tapOn: "Share picture"
