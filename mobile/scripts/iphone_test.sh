@@ -5,7 +5,7 @@
 set -euo pipefail
 APP_PATH="$1"; OUT="$(mkdir -p "$2" && cd "$2" && pwd)"; ID=com.ahmaddataguru.farlap
 
-export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
+. "$(dirname "$0")/iphone_maestro.sh"
 curl -fsSL "https://get.maestro.mobile.dev" | bash >/dev/null
 export PATH="$PATH:$HOME/.maestro/bin"
 # Maestro keeps screenshots in its own folder. Collect them even when a step fails.
@@ -58,7 +58,7 @@ YAML
 read_screen() { maestro --device "$UDID" hierarchy > "$OUT/$1.json"; }
 distance_on() { grep -oE 'Distance: [0-9.]+' "$OUT/$1.json" | head -1 | grep -oE '[0-9]+\.[0-9]+' || echo 0; }
 
-maestro --device "$UDID" test "$OUT/start.yaml"
+maestro_test "$OUT/start.yaml"
 # 3 metres a second, straight north, for 667 metres (about 3 minutes 40).
 xcrun simctl location "$UDID" start --speed=3 --interval=1 51.5000,-0.1200 51.5060,-0.1200
 WALK_FROM=$(date +%s)
@@ -66,11 +66,11 @@ sleep 40
 xcrun simctl io "$UDID" screenshot "$OUT/04-recording.png"
 xcrun simctl launch "$UDID" com.apple.mobilesafari >/dev/null  # Farlap is now in the background
 sleep 80
-maestro --device "$UDID" test "$OUT/back.yaml"
+maestro_test "$OUT/back.yaml"
 read_screen back
 LIVE=$(distance_on back)
 WALKED_S=$(( $(date +%s) - WALK_FROM ))
-maestro --device "$UDID" test "$OUT/end.yaml"
+maestro_test "$OUT/end.yaml"
 read_screen saved
 SAVED=$(distance_on saved)
 echo "Live $LIVE km, saved $SAVED km"

@@ -5,7 +5,8 @@
 #   bash iphone_screens_test.sh <folder for screenshots>
 set -euo pipefail
 OUT="$(mkdir -p "$1" && cd "$1" && pwd)"; ID=com.ahmaddataguru.farlap
-export MAESTRO_CLI_NO_ANALYTICS=1 PATH="$PATH:$HOME/.maestro/bin"
+export PATH="$PATH:$HOME/.maestro/bin"
+. "$(dirname "$0")/iphone_maestro.sh"
 trap 'cp -R "$HOME/.maestro/tests" "$OUT/maestro-screens" 2>/dev/null || true' EXIT
 UDID=$(xcrun simctl list devices booted -j | python3 -c "
 import json, sys
@@ -14,15 +15,18 @@ print([d['udid'] for l in json.load(sys.stdin)['devices'].values() for d in l][0
 # A row with details is read out as "title, details", so its taps end in .*
 # Opens a screen by its link, then runs the steps. iOS asks before an app opens its own
 # link, and on a slow Mac the question can come many seconds later: one look for it
-# lasts about 7 seconds, so it looks three times. "-" stays on the screen there is.
+# lasts about 7 seconds, so it looks three times. A question left over from a test
+# that broke off is cancelled first. "-" stays on the screen there is.
 flow() {
   local name="$1" link="$2"; shift 2
   { printf 'appId: %s\n---\n' "$ID"
-    [ "$link" = - ] || printf -- '- openLink: "farlap://%s"\n- repeat:\n    times: 3\n    commands:\n      - tapOn: { text: "Open", optional: true }\n' "$link"
+    [ "$link" = - ] || printf -- '- runFlow:\n    when: { visible: "Open in .*" }\n    commands:\n      - tapOn: "Cancel"\n- openLink: "farlap://%s"\n- repeat:\n    times: 3\n    commands:\n      - tapOn: { text: "Open", optional: true }\n' "$link"
     printf '%s\n' "$*"; } > "$OUT/$name.yaml"
-  maestro --device "$UDID" test "$OUT/$name.yaml"
+  maestro_test "$OUT/$name.yaml"
 }
 
+# Starting the app again drops any screen a test that broke off had asked for.
+xcrun simctl terminate "$UDID" "$ID" 2>/dev/null || true
 xcrun simctl launch "$UDID" "$ID" >/dev/null || true
 sleep 5
 flow screens-workouts workouts '
