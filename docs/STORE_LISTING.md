@@ -64,8 +64,8 @@ Crews, take on Quests, and share a Safety link so family can follow you live.
 > would have gaps.
 
 Google also asks for a short video: open the app, tap Start, show the explanation
-screen, the permission prompt and the notification, turn the screen off, turn it back
-on, and finish. The Android workflow films exactly that on its emulator after each
+screen, the permission prompt and the recording, go to the home screen, open the
+notification, go back to the app by tapping it, and finish. The Android workflow films exactly that on its emulator after each
 test: download the `play-foreground-service-video` artifact from the run, upload it
 to YouTube as unlisted, and paste the link into the form.
 

@@ -10,6 +10,7 @@ instead (see video()).
 import re
 import subprocess
 import sys
+import threading
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -91,6 +92,26 @@ class Walk:
             lat = LAT0 + self.metres / 111195
             adb("emu", "geo", "fix", f"{LON0:.6f}", f"{lat:.7f}", "20")
             time.sleep(max(0, 1 - (time.time() - now)))
+
+
+class Walker(threading.Thread):
+    """Keeps walking in the background until stopped, so the route grows while other steps run."""
+
+    def __init__(self) -> None:
+        super().__init__(daemon=True)
+        self.walk = Walk()
+        self.halt = threading.Event()
+
+    def run(self) -> None:
+        while not self.halt.is_set():
+            try:
+                self.walk.go(1)
+            except Exception as e:  # One failed position must not end the walk.
+                print(f"[walk] {e}", flush=True)
+
+    def stop(self) -> None:
+        self.halt.set()
+        self.join(timeout=5)
 
 
 def shown_km() -> float:
@@ -206,15 +227,23 @@ def main() -> None:
 
 def video() -> None:
     """The video for Google Play's foreground service form: open the app, tap Start,
-    the explanation, the permission prompt, the notification, the screen off and on,
-    and Finish. A fresh install, so the prompt shows again."""
+    the explanation, the permission prompts, the recording, then Home so the app is in
+    the background, the notification, back to the app by tapping it, and Finish.
+    Positions keep coming the whole time, so the route never stops growing.
+    A fresh install, so the prompts show again."""
     adb("uninstall", APP, check=False)
     adb("install", APK)
     adb("logcat", "-c", check=False)
     adb("emu", "geo", "fix", str(LON0), str(LAT0), "20")
     adb("shell", "rm", "-f", "/sdcard/fgs.mp4", check=False)
-    film = subprocess.Popen(["adb", "shell", "screenrecord", "--bit-rate", "6000000", "--time-limit", "170", "/sdcard/fgs.mp4"])
+    # The same layout in fewer pixels: the emulator draws without a graphics chip, so a
+    # full-size screen films at a few frames a second.
+    adb("shell", "wm", "size", "720x1600")
+    adb("shell", "wm", "density", "280")
+    time.sleep(3)
+    film = subprocess.Popen(["adb", "shell", "screenrecord", "--bit-rate", "4000000", "--time-limit", "170", "/sdcard/fgs.mp4"])
     time.sleep(2)
+    walker = Walker()
     try:
         adb("shell", "monkey", "-p", APP, "-c", "android.intent.category.LAUNCHER", "1")
         tap("Get started", 60)
@@ -227,27 +256,39 @@ def video() -> None:
         tap("Allow", 8, optional=True)
         time.sleep(2)
         tap("While using the app|Only this time", 15)
-        walk = Walk()
-        walk.go(12)
+        walker.start()
+        # Found now, because reading the screen is slow while the map moves.
+        started, pause_at = time.time(), None
+        while not pause_at and time.time() < started + 30:
+            pause_at = find("Pause")
+        time.sleep(max(0, started + 12 - time.time()))  # A few seconds of the route on the map.
+        # In the background, as when the phone goes into a pocket.
+        adb("shell", "input", "keyevent", "KEYCODE_HOME")
+        time.sleep(5)
         adb("shell", "cmd", "statusbar", "expand-notifications")
-        walk.go(5)
-        adb("shell", "cmd", "statusbar", "collapse")
-        walk.go(3)
-        adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
-        walk.go(8)
-        adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
-        adb("shell", "wm", "dismiss-keyguard", check=False)
-        walk.go(6)
-        tap("Pause")
+        time.sleep(4)
+        if not tap("Farlap is recording", 10, optional=True):
+            adb("shell", "cmd", "statusbar", "collapse")
+            adb("shell", "monkey", "-p", APP, "-c", "android.intent.category.LAUNCHER", "1")
+        time.sleep(8)  # The distance went on growing while the app was away.
+        if pause_at:
+            adb("shell", "input", "tap", str(pause_at[0]), str(pause_at[1]))
+            time.sleep(1)
+        if not tap("Finish", 8, optional=True):
+            tap("Pause")
+            tap("Finish")
+        walker.stop()
         time.sleep(1.5)
-        tap("Finish")
-        time.sleep(2)
         tap("Save", 15)
         time.sleep(5)
     finally:
+        if walker.is_alive():
+            walker.stop()
         adb("shell", "pkill", "-INT", "screenrecord", check=False)
         film.wait(timeout=30)
         time.sleep(2)
+        adb("shell", "wm", "size", "reset", check=False)
+        adb("shell", "wm", "density", "reset", check=False)
         (OUT / "play-foreground-service.mp4").write_bytes(adb("exec-out", "cat", "/sdcard/fgs.mp4", binary=True))
         print("[video] play-foreground-service.mp4", flush=True)
 
