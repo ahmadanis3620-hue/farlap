@@ -254,12 +254,19 @@ read the code).
 
 ## 9. What Claude can do next
 
-- Signed store builds for both stores, as soon as the accounts exist.
-- The Play foreground service video, recorded from the Android emulator.
-- Store screenshots and the Play banner (`store_images.mjs`).
-- Apple Health and Health Connect.
-- The in-app review prompt, a "Send feedback" link, and share pictures.
-- The two privacy items in RELEASE.md, before the social features go live.
+Done by 23 December 2026:
+- The Play foreground service video: the Android workflow films it on the emulator
+  after each test (artifact `play-foreground-service-video`).
+- Store screenshots and the Play banner, in `docs/store` (`store_images.mjs`).
+- Apple Health on iPhone and Health Connect on Android.
+- The rating prompt after the third recording, a "Send feedback" page, and share
+  pictures of an activity.
+- The two privacy items in RELEASE.md.
+
+Still to do, once the accounts exist:
+- Signed store builds for both stores, and the forms in STORE_LISTING.md.
+- Try Health Connect on a real Android phone in the closed test, and Apple Health on
+  the signed iPhone build.
 
 ## Sources checked on 21 December 2026
 
