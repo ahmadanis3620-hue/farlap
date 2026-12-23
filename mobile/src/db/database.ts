@@ -30,6 +30,13 @@ async function open(): Promise<SQLite.SQLiteDatabase> {
 }
 
 let chain: Promise<unknown> = Promise.resolve();
+/** The transaction that runs now, for the recorder's note when saving takes long. */
+let busy: { since: number; step: string } | null = null;
+
+/** How long the running transaction has run and where it is, or null when none runs. */
+export function databaseWait(now = Date.now()): string | null {
+  return busy ? `the database (${busy.step}, ${Math.round((now - busy.since) / 1000)} s)` : null;
+}
 
 /**
  * Runs a group of writes as one transaction. Groups are queued, because two
@@ -37,15 +44,24 @@ let chain: Promise<unknown> = Promise.resolve();
  */
 export function inTransaction<T>(work: (db: SQLite.SQLiteDatabase) => Promise<T>): Promise<T> {
   const run = chain.then(async () => {
-    const db = await getDb();
-    await db.execAsync('BEGIN IMMEDIATE');
+    busy = { since: Date.now(), step: 'opening' };
     try {
-      const result = await work(db);
-      await db.execAsync('COMMIT');
-      return result;
-    } catch (e) {
-      await db.execAsync('ROLLBACK').catch(() => undefined);
-      throw e;
+      const db = await getDb();
+      busy.step = 'beginning';
+      await db.execAsync('BEGIN IMMEDIATE');
+      try {
+        busy.step = 'writing';
+        const result = await work(db);
+        busy.step = 'committing';
+        await db.execAsync('COMMIT');
+        return result;
+      } catch (e) {
+        busy.step = 'rolling back';
+        await db.execAsync('ROLLBACK').catch(() => undefined);
+        throw e;
+      }
+    } finally {
+      busy = null;
     }
   });
   chain = run.catch(() => undefined);

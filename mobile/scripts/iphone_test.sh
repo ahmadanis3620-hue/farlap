@@ -20,6 +20,10 @@ xcrun simctl bootstatus "$UDID" -b >/dev/null
 xcrun simctl install "$UDID" "$APP_PATH"
 xcrun simctl location "$UDID" set 51.5000,-0.1200
 xcrun simctl privacy "$UDID" grant location "$ID"
+# What the app writes to its log, through all the iPhone tests, for when a step goes wrong.
+nohup xcrun simctl spawn "$UDID" log stream --style compact --level debug \
+  --predicate 'subsystem == "com.facebook.react.log" OR (process == "Farlap" AND messageType >= error)' \
+  > "$OUT/app-log.txt" 2>&1 &
 
 cat > "$OUT/start.yaml" <<YAML
 appId: $ID

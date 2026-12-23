@@ -361,6 +361,8 @@ describe('GPS that stops without saying so', () => {
     expect(after.session!.phase).toBe('recording');
   });
   it('never holds up Pause or Finish when the phone does not answer', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     const r = await launch();
     await r.start('run');
     await run(10, { fromM: 0, speed: 3 });
@@ -392,6 +394,14 @@ describe('GPS that stops without saying so', () => {
     phone.release!();
     await vi.advanceTimersByTimeAsync(0);
     expect(phone.registered).toBe(false);
+    // The log says what happened, so a stuck Pause on a real phone can be traced.
+    const said = (spy: typeof warn) => spy.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(said(warn)).toMatch(/did not answer about location access/);
+    expect(said(warn)).toMatch(/did not answer when GPS was started/);
+    expect(said(info)).toMatch(/Recorder: pause asked/);
+    expect(said(info)).toMatch(/Recorder: finish asked/);
+    warn.mockRestore();
+    info.mockRestore();
   });
   it('is left alone while paused, in the background, or while fixes arrive', async () => {
     const r = await launch();

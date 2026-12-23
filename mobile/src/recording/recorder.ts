@@ -11,6 +11,7 @@ import { splitLength } from '../core/stats';
 import type { Activity, Privacy, Sport, TrackPoint } from '../core/types';
 import { advance, spokenStep, type Paces, type Workout } from '../core/workout';
 import { insertActivity } from '../db/activities';
+import { databaseWait } from '../db/database';
 import { clearLive, clearLiveIn, loadLive, saveLive } from '../db/live';
 import { loadSettings, useSettings } from '../db/settings';
 import * as machine from './session';
@@ -46,6 +47,8 @@ const BEAT_MS = 30_000;
 const TICK_MS = 5000;
 /** How long asking the phone to start GPS may hold up the queue, in ms. */
 const GPS_WAIT_MS = 10_000;
+/** Work that holds the queue longer than this is written to the log, in ms. */
+const SLOW_MS = 15_000;
 
 /** Points accepted but not yet written. Kept so a failed write is retried, not lost. */
 let unsaved: TrackPoint[] = [];
@@ -56,11 +59,36 @@ let sourceAt = 0;
 let restartedAt = -Infinity;
 let beatAt = 0;
 
+/** The work the queue runs now, and the step it is on. */
+let doing: { what: string; step: string; since: number } | null = null;
+let toldAt = 0;
+const step = (name: string): void => { if (doing) doing.step = name; };
+
 /** Everything that changes the session goes through one queue, in order. */
-function enqueue(work: () => Promise<void>): Promise<void> {
-  const run = queue.then(work);
+function enqueue(what: string, work: () => Promise<void>): Promise<void> {
+  const run = queue.then(async () => {
+    doing = { what, step: 'starting', since: Date.now() };
+    try {
+      await work();
+    } finally {
+      doing = null;
+    }
+  });
   queue = run.catch(() => undefined);
   return run;
+}
+
+/** Writes to the log what has held the queue for long, so a stuck Pause can be traced. */
+function tellIfSlow(now: number): void {
+  if (!doing || now - doing.since < SLOW_MS || now - toldAt < SLOW_MS) return;
+  toldAt = now;
+  const db = databaseWait(now);
+  console.warn(`Recorder: ${doing.what} (${doing.step}) has held the queue for ${Math.round((now - doing.since) / 1000)} s${db ? `; waiting on ${db}` : ''}`);
+}
+
+/** What the person asked for goes to the log, with what it waits behind. */
+function asked(what: string): void {
+  console.info(`Recorder: ${what} asked${doing ? `, after ${doing.what} (${doing.step})` : ''}`);
 }
 
 const isActive = (): boolean => AppState.currentState === 'active';
@@ -88,16 +116,22 @@ const NO_ANSWER = Symbol('no answer');
  */
 async function begin(): Promise<void> {
   sourceAt = Date.now();
+  step('starting GPS');
   const asking = startSource();
   if ((await answerOf(asking, NO_ANSWER)) === NO_ANSWER) {
+    console.warn('Recorder: the phone did not answer when GPS was started');
     void asking.then(async () => { if (!useRecorder.getState().session) await stopSource(); }).catch(() => undefined);
   }
 }
 
 /** Starts GPS again if it is allowed, and notes on screen if it is not. */
 async function restart(): Promise<void> {
+  step('checking location access');
   const problem = await answerOf(locationProblem(), NO_ANSWER);
-  if (problem === NO_ANSWER) return;
+  if (problem === NO_ANSWER) {
+    console.warn('Recorder: the phone did not answer about location access');
+    return;
+  }
   useRecorder.setState({ location: problem });
   if (problem) return;
   await begin().catch(() => undefined);
@@ -131,6 +165,7 @@ async function commit(session: machine.Session, fresh: TrackPoint[]): Promise<vo
   unsaved.push(...fresh);
   useRecorder.setState((s) => ({ session, points: fresh.length ? [...s.points, ...fresh] : s.points }));
   const batch = unsaved.slice();
+  step('saving');
   try {
     await saveLive(session, batch);
     unsaved = unsaved.slice(batch.length);
@@ -142,12 +177,14 @@ async function commit(session: machine.Session, fresh: TrackPoint[]): Promise<vo
 
 /** Handles one batch of fixes from the phone. Exported for tests. */
 export function receive(fixes: machine.RawFix[], arrived = Date.now()): Promise<void> {
-  return enqueue(async () => {
+  return enqueue('new fixes', async () => {
     // After a background restart, memory is empty until the saved session is read.
+    step('reading the saved recording');
     await restore();
     const session = useRecorder.getState().session;
     if (!session) {
       // Updates without a recording mean an earlier stop failed. Stop them now.
+      step('stopping GPS');
       await stopSource();
       return;
     }
@@ -220,7 +257,7 @@ export async function checkSource(now = Date.now()): Promise<void> {
   if (recovered || !running(session)) return;
   if (now - Math.max(lastFixAt ?? 0, sourceAt) < QUIET_MS || now - restartedAt < RESTART_EVERY_MS) return;
   restartedAt = now;
-  await enqueue(async () => {
+  await enqueue('GPS restart', async () => {
     const s = useRecorder.getState().session;
     if (useRecorder.getState().recovered || !running(s)) return;
     await restart();
@@ -230,7 +267,7 @@ export async function checkSource(now = Date.now()): Promise<void> {
 /** Notes that the recording is alive, so a later restart knows how long the gap was. */
 function beat(now = Date.now()): Promise<void> {
   beatAt = now;
-  return enqueue(async () => {
+  return enqueue('heartbeat', async () => {
     const s = useRecorder.getState().session;
     if (s && !s.interrupted) await commit(s, []);
   });
@@ -238,6 +275,7 @@ function beat(now = Date.now()): Promise<void> {
 
 async function tick(): Promise<void> {
   const now = Date.now();
+  tellIfSlow(now);
   if (now - beatAt >= BEAT_MS) await beat(now).catch(() => undefined);
   await checkSource(now).catch(() => undefined);
 }
@@ -278,7 +316,7 @@ export async function start(sport: Sport, workout?: Workout | null, paces?: Pace
   const problem = await requestLocation();
   if (problem) return problem;
   await restore();
-  await enqueue(async () => {
+  await enqueue('start', async () => {
     if (useRecorder.getState().session) return;
     lastSplit = { n: 0, movingS: 0 };
     unsaved = [];
@@ -297,13 +335,16 @@ export async function start(sport: Sport, workout?: Workout | null, paces?: Pace
   return null;
 }
 
-const change = (f: (s: machine.Session) => machine.Session) => enqueue(async () => {
-  const s = useRecorder.getState().session;
-  if (s) await commit(f(s), []);
-});
+const change = (what: string, f: (s: machine.Session) => machine.Session) => {
+  asked(what);
+  return enqueue(what, async () => {
+    const s = useRecorder.getState().session;
+    if (s) await commit(f(s), []);
+  });
+};
 
-export const pause = (): Promise<void> => change((s) => machine.pause(s, Date.now()));
-export const lap = (): Promise<void> => change((s) => machine.lap(s, Date.now()));
+export const pause = (): Promise<void> => change('pause', (s) => machine.pause(s, Date.now()));
+export const lap = (): Promise<void> => change('lap', (s) => machine.lap(s, Date.now()));
 
 /**
  * Also continues an interrupted recording. It always asks for location and starts
@@ -314,12 +355,12 @@ export async function resume(): Promise<StartProblem> {
   const problem = await requestLocation();
   useRecorder.setState({ location: problem });
   if (problem) return problem;
-  await enqueue(async () => {
+  await enqueue('GPS start on resume', async () => {
     // If GPS does not start, the timer still runs and checkSource tries again.
     if (useRecorder.getState().session) await begin().catch(() => undefined);
   });
   // An interrupted recording was closed at the last moment it was seen, so the gap is a pause in a new leg.
-  await change((s) => machine.resume(s, Date.now()));
+  await change('resume', (s) => machine.resume(s, Date.now()));
   useRecorder.setState({ recovered: false });
   return null;
 }
@@ -333,7 +374,8 @@ export async function finish(details: {
   title?: string; notes?: string; rpe?: number | null; gearId?: string | null; privacy: Privacy;
 }): Promise<Activity | null> {
   let saved: Activity | null = null;
-  await enqueue(async () => {
+  asked('finish');
+  await enqueue('finish', async () => {
     const { session, points } = useRecorder.getState();
     if (!session) return;
     const s = useSettings.getState();
@@ -348,8 +390,10 @@ export async function finish(details: {
     activity.rpe = details.rpe ?? null;
     activity.load = sessionLoad(activity, s);
     // Saving and clearing happen in one transaction, so a crash cannot lose or repeat it.
+    step('saving the activity');
     await insertActivity(activity, points, efforts, session.laps, clearLiveIn);
     saved = activity;
+    step('stopping GPS');
     await stopSource();
     unsaved = [];
     useRecorder.setState({ session: null, points: [], lastFix: null, lastFixAt: null, recovered: false, problem: null, location: null });
@@ -358,7 +402,8 @@ export async function finish(details: {
   return saved;
 }
 
-export const discard = (): Promise<void> => enqueue(async () => {
+export const discard = (): Promise<void> => enqueue('discard', async () => {
+  step('stopping GPS');
   await stopSource();
   await clearLive();
   unsaved = [];
