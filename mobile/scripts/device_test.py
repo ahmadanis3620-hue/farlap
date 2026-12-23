@@ -132,7 +132,7 @@ class Film:
         self.webm = (OUT / "play-foreground-service.webm").resolve()
         self.mp4 = OUT / "play-foreground-service.mp4"
         self.webm.unlink(missing_ok=True)
-        said = adb("emu", "screenrecord", "start", "--size", "720x1600", "--time-limit", "170", str(self.webm), check=False)
+        said = adb("emu", "screenrecord", "start", "--size", "720x1600", "--bit-rate", "2000000", "--time-limit", "170", str(self.webm), check=False)
         self.phone = None
         if "KO" in said or "OK" not in said:
             print(f"[video] the emulator cannot film ({said.strip()[:200]}), so the phone does", flush=True)
@@ -305,12 +305,13 @@ def video() -> None:
         tap("Allow", 8, optional=True)
         time.sleep(2)
         tap("While using the app|Only this time", 15)
-        walker.start()
-        # Found now, because reading the screen is slow while the map moves.
+        # Found before the walk starts: Android cannot read the screen while the map
+        # follows a moving dot, because the screen never goes still.
         started, pause_at = time.time(), None
-        while not pause_at and time.time() < started + 30:
+        while not pause_at and time.time() < started + 40:
             pause_at = find("Pause")
-        time.sleep(max(0, started + 12 - time.time()))  # A few seconds of the route on the map.
+        walker.start()
+        time.sleep(12)  # A few seconds of the route on the map.
         # In the background, as when the phone goes into a pocket.
         adb("shell", "input", "keyevent", "KEYCODE_HOME")
         time.sleep(5)
@@ -322,11 +323,11 @@ def video() -> None:
         time.sleep(8)  # The distance went on growing while the app was away.
         if pause_at:
             adb("shell", "input", "tap", str(pause_at[0]), str(pause_at[1]))
-            time.sleep(1)
-        if not tap("Finish", 8, optional=True):
+        walker.stop()  # Paused, so the screen goes still and can be read again.
+        time.sleep(1.5)
+        if not tap("Finish", 15, optional=True):
             tap("Pause")
             tap("Finish")
-        walker.stop()
         time.sleep(1.5)
         tap("Save", 15)
         time.sleep(5)
