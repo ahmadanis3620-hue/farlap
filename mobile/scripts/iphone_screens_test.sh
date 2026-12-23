@@ -1,6 +1,7 @@
 #!/bin/bash
 # Opens the training screens on the simulator, after iphone_test.sh: picks a guided
 # workout, starts a training plan, finds it on Today, and opens the settings for them.
+# Then makes a picture of the recorded run and opens the share sheet with it.
 #   bash iphone_screens_test.sh <folder for screenshots>
 set -euo pipefail
 OUT="$(mkdir -p "$1" && cd "$1" && pwd)"; ID=com.ahmaddataguru.farlap
@@ -45,4 +46,18 @@ flow screens-today go '
 flow screens-settings settings '
 - scrollUntilVisible: { element: "Say each workout step", timeout: 20000 }
 - takeScreenshot: 17-settings'
-echo "PASS training screens"
+
+# A card is read out as "title, sport, day, ...", so this finds the run iphone_test.sh saved.
+flow screens-picture journal '
+- extendedWaitUntil: { visible: ".*, Run, .*", timeout: 30000 }
+- tapOn: { text: ".*, Run, .*", index: 0 }
+- extendedWaitUntil: { visible: "More options", timeout: 20000 }
+- tapOn: "More options"
+- tapOn: "Share a picture"
+- extendedWaitUntil: { visible: "Share picture", timeout: 20000 }
+- takeScreenshot: 18-picture
+- tapOn: "Share picture"
+- waitForAnimationToEnd
+- assertNotVisible: "The picture was not made"
+- takeScreenshot: 19-share-sheet'
+echo "PASS training screens and picture"

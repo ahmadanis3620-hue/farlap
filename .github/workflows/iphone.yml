@@ -38,7 +38,7 @@ jobs:
         if: always() && inputs.simulator
         continue-on-error: true
         run: bash scripts/iphone_health_test.sh build/sim/Build/Products/Release-iphonesimulator/Farlap.app shots
-      - name: Open the training screens
+      - name: Open the training screens and share a picture
         if: always() && inputs.simulator
         continue-on-error: true
         run: bash scripts/iphone_screens_test.sh shots
