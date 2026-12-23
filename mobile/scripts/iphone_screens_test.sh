@@ -33,7 +33,7 @@ flow screens-workouts workouts '
 - takeScreenshot: 13-go-with-workout'
 
 flow screens-plan plan '
-- extendedWaitUntil: { visible: "Training days", timeout: 30000 }
+- extendedWaitUntil: { visible: "Pick a goal", timeout: 30000 }
 - takeScreenshot: 14-plans
 - tapOn: "Start this plan"
 - extendedWaitUntil: { visible: "Week 1", timeout: 20000 }

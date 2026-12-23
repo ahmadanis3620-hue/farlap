@@ -59,8 +59,9 @@ read_screen() { maestro --device "$UDID" hierarchy > "$OUT/$1.json"; }
 distance_on() { grep -oE 'Distance: [0-9.]+' "$OUT/$1.json" | head -1 | grep -oE '[0-9]+\.[0-9]+' || echo 0; }
 
 maestro --device "$UDID" test "$OUT/start.yaml"
-# 3 metres a second, straight north, for about 3 minutes.
+# 3 metres a second, straight north, for 667 metres (about 3 minutes 40).
 xcrun simctl location "$UDID" start --speed=3 --interval=1 51.5000,-0.1200 51.5060,-0.1200
+WALK_FROM=$(date +%s)
 sleep 40
 xcrun simctl io "$UDID" screenshot "$OUT/04-recording.png"
 xcrun simctl launch "$UDID" com.apple.mobilesafari >/dev/null  # Farlap is now in the background
@@ -68,15 +69,20 @@ sleep 80
 maestro --device "$UDID" test "$OUT/back.yaml"
 read_screen back
 LIVE=$(distance_on back)
+WALKED_S=$(( $(date +%s) - WALK_FROM ))
 maestro --device "$UDID" test "$OUT/end.yaml"
 read_screen saved
 SAVED=$(distance_on saved)
 echo "Live $LIVE km, saved $SAVED km"
 grep -oE '(Time|Pace|Climb|With stops|Fastest): [^"]*' "$OUT/saved.json" | sort -u
-python3 - "$LIVE" "$SAVED" <<PY
+python3 - "$LIVE" "$SAVED" "$WALKED_S" <<PY
 import sys
-live, saved = map(float, sys.argv[1:])
-if not 0.28 <= live <= 0.62: sys.exit(f"Expected about 0.36 km or a little more, got {live}")
+live, saved, walked_s = map(float, sys.argv[1:])
+# How far the simulated walk got. A slow Mac can take minutes to start Maestro, and
+# the walk goes on meanwhile, up to the end of the route.
+expected = min(3 * walked_s, 667) / 1000
+if not 0.7 * expected <= live <= 1.1 * expected + 0.03:
+    sys.exit(f"Expected about {expected:.2f} km after {walked_s:.0f} s, got {live}")
 if not live - 0.01 <= saved <= live + 0.12: sys.exit(f"Saved {saved} km does not match the {live} km on screen")
 PY
 echo PASS
