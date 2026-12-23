@@ -9,7 +9,7 @@ import { bump, useQuery } from '../db/changes';
 import { listZones } from '../db/library';
 import { saveSettings, useSettings, type Settings, type VoiceEvery } from '../db/settings';
 import { exportEverything } from '../features/exporting';
-import { healthAvailable } from '../features/health';
+import { healthAvailable, healthWords } from '../features/health';
 import { SIZES_M } from '../db/spots';
 import { countEverything, LinkStillVisible, wipeEverything } from '../features/wipe';
 import { useRecorder } from '../recording/recorder';
@@ -181,7 +181,7 @@ function YourData() {
       <Card>
         <ListRow icon="file-import-outline" title="Import activities" detail="GPX, TCX and FIT files" onPress={() => router.push('/import' as Href)} />
         {healthAvailable() ? (
-          <ListRow icon="heart-pulse" title="Apple Health" detail={healthSave ? 'Saving your recordings' : 'Save recordings, and bring in workouts'} onPress={() => router.push('/apple-health' as Href)} />
+          <ListRow icon="heart-pulse" title={healthWords.name} detail={healthSave ? 'Saving your recordings' : 'Save recordings, and bring in workouts'} onPress={() => router.push('/apple-health' as Href)} />
         ) : null}
         <ListRow icon="export-variant" title={busy ? 'Getting your files ready' : 'Export everything'} detail={progress || 'A copy of all your activities that other apps can read'}
           onPress={busy ? undefined : () => void exportAll()} />

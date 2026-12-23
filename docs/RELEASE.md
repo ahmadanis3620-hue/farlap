@@ -55,7 +55,12 @@ Fix these before turning it on. A privacy review found them, and they are not do
 - [ ] Check our own build with REA (see below).
 - [ ] **You:** Create the app in Play Console and upload the `.aab` to **Internal
       testing** by hand. Google requires the first upload to be manual.
-- [ ] Fill in the listing and forms from [STORE_LISTING.md](STORE_LISTING.md).
+- [ ] Fill in the listing and forms from [STORE_LISTING.md](STORE_LISTING.md), including
+      the Health Connect permissions and their reasons.
+- [ ] Check Health Connect on a real Android phone in the closed test: turn on **Save my
+      recordings** in Settings, Your data, Health Connect, record a short walk, and find
+      it in Health Connect. Then tap **Bring in workouts** with a workout from a watch app.
+      On Android 13 and older, Health Connect is an app from Google Play.
 - [ ] **You:** Start a **closed test** with at least 12 people who stay opted in for
       14 days in a row. Personal accounts opened after 13 November 2023 cannot skip
       this. Ask them to really use the app, because Google looks at activity.

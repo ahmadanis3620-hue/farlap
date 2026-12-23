@@ -4,7 +4,7 @@ import { Alert } from 'react-native';
 import { defaultTitle, formatDistance, formatDuration } from '../core/format';
 import type { Privacy } from '../core/types';
 import { useSettings } from '../db/settings';
-import { healthAvailable, healthProblem, sendToHealth } from '../features/health';
+import { healthAvailable, healthProblem, healthWords, sendToHealth } from '../features/health';
 import { matchActivity } from '../features/stretches';
 import { askForReviewOnce } from '../features/review';
 import { noteWorkout } from '../features/training';
@@ -48,9 +48,9 @@ export default function Finish() {
       // The activity is safe already. Matching is a bonus and must not block the person.
       void matchActivity(a.id).catch(() => undefined);
       if (useSettings.getState().healthSave && healthAvailable()) {
-        void sendToHealth(a.id).catch((e: unknown) => Alert.alert('Not saved to Apple Health', `Your activity is saved in Farlap. ${healthProblem(e)}`));
+        void sendToHealth(a.id).catch((e: unknown) => Alert.alert(`Not saved to ${healthWords.name}`, `Your activity is saved in Farlap. ${healthProblem(e)}`));
       } else {
-        // Not together with the Apple Health answer, which may need the screen.
+        // Not together with the health app's answer, which may need the screen.
         void askForReviewOnce().catch(() => undefined);
       }
       router.dismissAll();

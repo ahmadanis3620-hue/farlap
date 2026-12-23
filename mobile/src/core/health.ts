@@ -1,6 +1,7 @@
 /**
  * Turns Apple Health workouts into Farlap activities and back. Pure data, so it
- * can be tested without a phone. The HealthKit calls live in src/health.
+ * can be tested without a phone. The HealthKit calls live in src/health. Health
+ * Connect sessions are turned into this shape first, in healthConnect.ts.
  */
 import { distance } from './geo';
 import { finishActivity, newRawPoint, TrackBuilder } from './import/build';
@@ -116,6 +117,9 @@ export interface HealthPlaceForSaving {
 }
 
 export interface HealthWorkoutForSaving {
+  /** The activity's id. Health Connect uses it to replace an activity that is saved again. */
+  id?: string;
+  title?: string;
   type: number;
   start: number;
   end: number;
@@ -132,7 +136,7 @@ function courseFrom(a: TrackPoint, b: TrackPoint): number {
 }
 
 /** What Apple Health is given for one activity. Speed and course are only set within a leg. */
-export function toHealth(a: Pick<Activity, 'sport' | 'startedAt' | 'elapsedS' | 'distanceM'>, points: readonly TrackPoint[]): HealthWorkoutForSaving {
+export function toHealth(a: Pick<Activity, 'sport' | 'startedAt' | 'elapsedS' | 'distanceM'> & Partial<Pick<Activity, 'id' | 'title'>>, points: readonly TrackPoint[]): HealthWorkoutForSaving {
   const places = points.map((p, i): HealthPlaceForSaving => {
     const prev = i > 0 && points[i - 1]!.leg === p.leg ? points[i - 1]! : null;
     const dt = prev ? (p.t - prev.t) / 1000 : 0;
@@ -145,5 +149,5 @@ export function toHealth(a: Pick<Activity, 'sport' | 'startedAt' | 'elapsedS' | 
     };
   });
   const end = Math.max(a.startedAt + a.elapsedS * 1000, points.at(-1)?.t ?? 0, a.startedAt + 1000);
-  return { type: healthWorkoutType(a.sport), start: a.startedAt, end, distanceM: a.distanceM, places };
+  return { id: a.id, title: a.title, type: healthWorkoutType(a.sport), start: a.startedAt, end, distanceM: a.distanceM, places };
 }

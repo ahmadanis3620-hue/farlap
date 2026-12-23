@@ -69,6 +69,25 @@ on, and finish.
 
 Farlap does **not** request background location, so that separate form does not apply.
 
+### Health Connect
+
+Google reviews every Health Connect permission, and the Play Console asks why each is
+needed. Farlap asks for these, and only reads or saves while someone is using it:
+
+| Permission | Why |
+| --- | --- |
+| `READ_EXERCISE` | "Bring in workouts" adds the person's runs, walks, rides and other workouts from their watch to their training history in Farlap. |
+| `READ_DISTANCE` | The distance of those workouts, which Health Connect keeps apart from the workout. |
+| `READ_HEART_RATE` | Heart rate during those workouts, for the effort and load figures. |
+| `READ_HEALTH_DATA_HISTORY` | The first time, older workouts too, so the history is complete. |
+| `WRITE_EXERCISE`, `WRITE_EXERCISE_ROUTE`, `WRITE_DISTANCE` | "Save my recordings" saves each activity recorded in Farlap, with its route and distance, so other fitness apps the person allows can see it. |
+
+- The privacy policy covers Health Connect, and the link on Health Connect's permission
+  screen opens it (see `withHealthPrivacy` in `mobile/app.config.ts`).
+- Where it is: Settings, Your data, Health Connect. Also on the Import screen.
+- Data from Health Connect stays on the phone, is never used for ads, and is never sold
+  or shared. Workouts that come in are private.
+
 ### Data safety
 
 Checked against [Google's definitions](https://support.google.com/googleplay/android-developer/answer/10787469)
@@ -115,7 +134,8 @@ tracking.
 
 `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE`,
 `FOREGROUND_SERVICE_LOCATION`, `POST_NOTIFICATIONS`, `INTERNET`,
-`ACCESS_NETWORK_STATE`, `VIBRATE`, and `WAKE_LOCK`. Anything else needs a reason.
+`ACCESS_NETWORK_STATE`, `VIBRATE`, and `WAKE_LOCK`, plus the Health Connect ones
+below. Anything else needs a reason.
 
 ## Pictures needed
 

@@ -31,9 +31,9 @@ export interface Settings {
   stepVoice: boolean;
   /** The training plan being followed, if any. */
   plan: Plan | null;
-  /** iPhone only. New recordings are saved to Apple Health too. */
+  /** New recordings are saved to Apple Health or Health Connect too. */
   healthSave: boolean;
-  /** When workouts were last brought in from Apple Health, so the next time only reads newer ones. */
+  /** When workouts were last brought in from the health app, so the next time only reads newer ones. */
   healthReadAt: number | null;
   /** Set once Farlap has asked for a rating in the store. It never asks again. */
   reviewAsked: boolean;

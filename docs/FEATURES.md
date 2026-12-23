@@ -21,7 +21,8 @@ Farlap does about it. Everything is free.
 | Take activities out | One GPX, or everything as a zip with a spreadsheet | v1 |
 | Heart-rate straps | Bluetooth | Later |
 | Apple Health | Save recordings with their route. Bring in workouts with route and heart rate | v1, iPhone |
-| Watch apps, Health Connect | Separate native work | Later |
+| Health Connect | Save recordings with their route and distance. Bring in workouts with distance and heart rate. Routes from other apps need a yes for each one, so they stay out for now | v1, Android |
+| Watch apps | Separate native work | Later |
 
 ## Understand
 

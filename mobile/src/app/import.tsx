@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { router, Stack, type Href } from 'expo-router';
 import { useRef, useState } from 'react';
-import { healthAvailable } from '../features/health';
+import { healthAvailable, healthWords } from '../features/health';
 import { discardCopies, importFiles, type ImportProgress, type ImportResult } from '../features/importing';
 import { Result, Working } from '../ui/ImportViews';
 import { Button, Card, ListRow, Notice, Screen, T } from '../ui/kit';
@@ -74,7 +74,7 @@ export default function ImportScreen() {
       </Card>
       {healthAvailable() ? (
         <Card>
-          <ListRow icon="heart-pulse" title="Workouts in Apple Health" detail="Bring them in without any files" onPress={() => router.push('/apple-health' as Href)} />
+          <ListRow icon="heart-pulse" title={`Workouts in ${healthWords.name}`} detail="Bring them in without any files" onPress={() => router.push('/apple-health' as Href)} />
         </Card>
       ) : null}
       <Notice>Imported activities are private. Nobody else sees them unless you change that for an activity yourself.</Notice>

@@ -35,6 +35,7 @@ const apple = vi.hoisted(() => ({
 vi.mock('../../health/health', () => ({
   health: {
     available: () => true,
+    words: { name: 'Apple Health', allow: 'Turn it on.' },
     ask: async () => { apple.asked++; },
     list: async (since: number | null) => {
       apple.since.push(since);

@@ -1,38 +1,43 @@
-/** Apple Health: workouts come in like imported files, and new recordings go out. */
+/** Apple Health and Health Connect: workouts come in like imported files, and new recordings go out. */
 import { fromHealth, sportFromHealth, toHealth } from '../core/health';
 import { SPORT_INFO } from '../core/types';
 import { getActivity, getTrack } from '../db/activities';
 import { saveSettings, useSettings } from '../db/settings';
 import { health } from '../health/health';
+import { HealthProblem } from '../health/types';
 import { breathe } from './stretches';
 import { emptyResult, makeAdder, NOT_SAVED, type ImportProgress, type ImportResult } from './importing';
 
 export const healthAvailable = (): boolean => health.available();
+/** What the screens call the health app of this phone, and how they talk about it. */
+export const healthWords = health.words;
 
 /**
- * Apple Health can save a workout a while after it ended, for example when a
- * watch comes back in range. So each time reads again from a day before the last.
+ * A workout can be saved a while after it ended, for example when a watch comes
+ * back in range. So each time reads again from a day before the last.
  */
 const OVERLAP_MS = 24 * 3600_000;
 
 const dayText = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-const NOT_READ = 'Its route could not be read from Apple Health. Try again later.';
+const notRead = () => `Its route could not be read from ${health.words.name}. Try again later.`;
 
 /** Turns the library's errors into words for the person. */
 export function healthProblem(e: unknown): string {
+  if (e instanceof HealthProblem) return e.message;
   const text = e instanceof Error ? e.message : String(e);
-  if (/entitlement/i.test(text)) return 'This copy of Farlap is not allowed to use Apple Health. The version from the App Store is.';
-  if (/not authori[sz]ed|denied|authorization/i.test(text)) return 'Farlap is not allowed to do this. In the Health app, tap your picture, then Apps, then Farlap, and turn it on.';
-  return `Apple Health did not answer. (${text})`;
+  const { name, allow } = health.words;
+  if (/entitlement/i.test(text)) return `This copy of Farlap is not allowed to use ${name}. The version from the App Store is.`;
+  if (/not authori[sz]ed|denied|authorization|SecurityException/i.test(text)) return `Farlap is not allowed to do this. ${allow}`;
+  return `${name} did not answer. (${text})`;
 }
 
-/** Shows Apple's permission sheet, if the person has not seen it yet. */
+/** Shows the permission sheet, if the person has not seen it yet. */
 export async function askHealth(): Promise<void> {
   await health.ask();
 }
 
 /**
- * Brings in workouts from Apple Health, oldest first. Workouts Farlap has no sport
+ * Brings in workouts from the health app, oldest first. Workouts Farlap has no sport
  * for, like yoga, are not counted. What was added before a stop stays.
  */
 export async function importFromHealth(onProgress?: (p: ImportProgress) => void, isStopped?: () => boolean): Promise<ImportResult> {
@@ -52,7 +57,7 @@ export async function importFromHealth(onProgress?: (p: ImportProgress) => void,
     try {
       activity = fromHealth(await w.read());
     } catch {
-      result.failed.push({ name, reason: NOT_READ });
+      result.failed.push({ name, reason: notRead() });
       continue;
     }
     if (!activity) continue;
@@ -64,7 +69,7 @@ export async function importFromHealth(onProgress?: (p: ImportProgress) => void,
   return result;
 }
 
-/** Saves one activity to Apple Health, with its route. */
+/** Saves one activity to the health app, with its route. */
 export async function sendToHealth(activityId: string): Promise<void> {
   const a = await getActivity(activityId);
   if (!a) return;

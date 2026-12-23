@@ -1,4 +1,4 @@
-/** Apple Health on iPhone. Android, browsers and tests use health.ts. */
+/** Apple Health on iPhone. Android uses health.android.ts, browsers and tests health.ts. */
 import {
   currentAppSource, isHealthDataAvailable, queryQuantitySamples, queryWorkoutSamples, requestAuthorization, saveWorkoutSample,
   WorkoutRouteTypeIdentifier, WorkoutTypeIdentifier, type WorkoutActivityType, type WorkoutProxyTyped,
@@ -33,6 +33,15 @@ async function read(w: WorkoutProxyTyped): Promise<HealthWorkout> {
 export const health: HealthApi = {
   available: () => {
     try { return isHealthDataAvailable(); } catch { return false; }
+  },
+  words: {
+    name: 'Apple Health',
+    unavailable: 'Apple Health is not on this device. You can import files from your watch instead.',
+    intro: 'Farlap can work with the Health app on this iPhone. Apple asks you first, and you choose what Farlap may read and save.',
+    saveDetail: 'Activities you record in Farlap go to Apple Health too, with their route. They then count in the Health and Fitness apps.',
+    sources: 'Workouts from your Apple Watch and other apps',
+    sourcesDetail: 'Runs, walks, hikes, rides, swims, rows, ski and skate workouts, with their route and heart rate. Ones you already have are skipped.',
+    allow: 'In the Health app, tap your picture, then Apps, then Farlap, and turn on Workouts and Workout Routes.',
   },
   ask: async () => {
     await requestAuthorization({
