@@ -101,7 +101,8 @@ describe('buildShare', () => {
     for (const [shared, real] of [[s.distanceM, 3600], [s.movingS, 1200], [s.climbM, 120]] as const) expect(Math.abs(shared / real - 1)).toBeLessThan(0.05);
     // Rounded down to the quarter hour, so a post that appears right after the end does not give away the total time.
     expect(s.startedAt).toBe(T0);
-    expect(JSON.stringify(s)).not.toMatch(/151|180|shoes|"t"|hr|ele/);
+    // The id is random and the route lines are encoded letters, so either could hold "151" or "hr" by chance.
+    expect(JSON.stringify({ ...s, activityId: undefined, pieces: undefined })).not.toMatch(/151|180|shoes|"t"|hr|ele/);
   });
 
   it('is null for a private activity', () => {
