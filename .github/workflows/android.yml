@@ -71,7 +71,7 @@ jobs:
         with: { name: device-test, path: shots, retention-days: 14 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: play-foreground-service-video, path: shots/play-foreground-service.mp4, if-no-files-found: warn, retention-days: 30 }
+        with: { name: play-foreground-service-video, path: "shots/play-foreground-service.*", if-no-files-found: warn, retention-days: 30 }
 
   publish:
     # Only builds that passed the recording test reach the download page.

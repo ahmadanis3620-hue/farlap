@@ -8,6 +8,7 @@ With "video" after the folder, it films the short recording Google Play asks for
 instead (see video()).
 """
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -82,15 +83,20 @@ class Walk:
         self.metres = 0.0
         self.last = time.time()
 
+    def step(self) -> None:
+        """Moves on by as far as the time since the last step allows."""
+        now = time.time()
+        self.metres += SPEED * (now - self.last)
+        self.last = now
+        lat = LAT0 + self.metres / 111195
+        adb("emu", "geo", "fix", f"{LON0:.6f}", f"{lat:.7f}", "20")
+
     def go(self, seconds: float) -> None:
         end = time.time() + seconds
         self.last = time.time()
         while time.time() < end:
             now = time.time()
-            self.metres += SPEED * (now - self.last)
-            self.last = now
-            lat = LAT0 + self.metres / 111195
-            adb("emu", "geo", "fix", f"{LON0:.6f}", f"{lat:.7f}", "20")
+            self.step()
             time.sleep(max(0, 1 - (time.time() - now)))
 
 
@@ -103,15 +109,59 @@ class Walker(threading.Thread):
         self.halt = threading.Event()
 
     def run(self) -> None:
+        self.walk.last = time.time()
         while not self.halt.is_set():
+            now = time.time()
             try:
-                self.walk.go(1)
+                self.walk.step()
             except Exception as e:  # One failed position must not end the walk.
                 print(f"[walk] {e}", flush=True)
+            self.halt.wait(max(0, 1 - (time.time() - now)))
 
     def stop(self) -> None:
         self.halt.set()
         self.join(timeout=5)
+
+
+class Film:
+    """Films the screen. The emulator records it on the computer it runs on, so the
+    phone's own processors are not also busy making the video. If the emulator
+    cannot, the phone records it."""
+
+    def __init__(self) -> None:
+        self.webm = (OUT / "play-foreground-service.webm").resolve()
+        self.mp4 = OUT / "play-foreground-service.mp4"
+        self.webm.unlink(missing_ok=True)
+        said = adb("emu", "screenrecord", "start", "--size", "720x1600", "--time-limit", "170", str(self.webm), check=False)
+        self.phone = None
+        if "KO" in said or "OK" not in said:
+            print(f"[video] the emulator cannot film ({said.strip()[:200]}), so the phone does", flush=True)
+            adb("shell", "rm", "-f", "/sdcard/fgs.mp4", check=False)
+            self.phone = subprocess.Popen(["adb", "shell", "screenrecord", "--bit-rate", "4000000", "--time-limit", "170", "/sdcard/fgs.mp4"])
+
+    def stop(self) -> None:
+        if self.phone:
+            adb("shell", "pkill", "-INT", "screenrecord", check=False)
+            self.phone.wait(timeout=30)
+            time.sleep(2)
+            self.mp4.write_bytes(adb("exec-out", "cat", "/sdcard/fgs.mp4", binary=True))
+        else:
+            adb("emu", "screenrecord", "stop", check=False)
+            # The file is finished in the background: wait until it stops growing.
+            size, steady = -1, 0
+            for _ in range(90):
+                now = self.webm.stat().st_size if self.webm.exists() else -1
+                steady = steady + 1 if now == size and now > 0 else 0
+                if steady >= 3:
+                    break
+                size = now
+                time.sleep(1)
+            # An MP4 plays everywhere, a phone included. YouTube takes either.
+            if shutil.which("ffmpeg"):
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(self.webm), "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                                "-movflags", "+faststart", str(self.mp4)], check=False, timeout=300)
+        made = [p.name for p in (self.mp4, self.webm) if p.exists()]
+        print(f"[video] {', '.join(made) or 'nothing was made'}", flush=True)
 
 
 def shown_km() -> float:
@@ -235,13 +285,12 @@ def video() -> None:
     adb("install", APK)
     adb("logcat", "-c", check=False)
     adb("emu", "geo", "fix", str(LON0), str(LAT0), "20")
-    adb("shell", "rm", "-f", "/sdcard/fgs.mp4", check=False)
     # The same layout in fewer pixels: the emulator draws without a graphics chip, so a
     # full-size screen films at a few frames a second.
     adb("shell", "wm", "size", "720x1600")
     adb("shell", "wm", "density", "280")
     time.sleep(3)
-    film = subprocess.Popen(["adb", "shell", "screenrecord", "--bit-rate", "4000000", "--time-limit", "170", "/sdcard/fgs.mp4"])
+    film = Film()
     time.sleep(2)
     walker = Walker()
     try:
@@ -284,13 +333,9 @@ def video() -> None:
     finally:
         if walker.is_alive():
             walker.stop()
-        adb("shell", "pkill", "-INT", "screenrecord", check=False)
-        film.wait(timeout=30)
-        time.sleep(2)
+        film.stop()
         adb("shell", "wm", "size", "reset", check=False)
         adb("shell", "wm", "density", "reset", check=False)
-        (OUT / "play-foreground-service.mp4").write_bytes(adb("exec-out", "cat", "/sdcard/fgs.mp4", binary=True))
-        print("[video] play-foreground-service.mp4", flush=True)
 
 
 FILMING = sys.argv[3:] == ["video"]
