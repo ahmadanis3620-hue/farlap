@@ -45,6 +45,8 @@ export default function Go() {
 }
 
 const openSettings = () => void Linking.openSettings();
+/** Notes in the log that a button was touched, so a tap that never becomes a press can be traced. */
+const touched = (button: string) => console.info(`Go: ${button} touched`);
 
 function explain(problem: StartProblem): void {
   if (problem === 'permission') {
@@ -281,14 +283,14 @@ function Live({ routeId, session }: { routeId?: string; session: Session }) {
         </Row>
         {paused ? (
           <Row>
-            <Button title="Finish" onPress={() => router.push('/finish' as Href)} style={{ flex: 1, minHeight: 60 }} />
+            <Button title="Finish" onPressIn={() => touched('Finish')} onPress={() => router.push('/finish' as Href)} style={{ flex: 1, minHeight: 60 }} />
             <Button title="Resume" kind="go" icon="play" style={{ flex: 1, minHeight: 60 }}
               onPress={() => act(async () => explain(await recorder.resume()))} />
           </Row>
         ) : (
           <Row>
             <Button title="Lap" kind="quiet" icon="flag-outline" style={{ flex: 1, minHeight: 60 }} onPress={() => act(recorder.lap)} />
-            <Button title="Pause" icon="pause" style={{ flex: 1, minHeight: 60 }} onPress={() => act(recorder.pause)} />
+            <Button title="Pause" icon="pause" style={{ flex: 1, minHeight: 60 }} onPressIn={() => touched('Pause')} onPress={() => act(recorder.pause)} />
           </Row>
         )}
         {isSocialAvailable() ? (

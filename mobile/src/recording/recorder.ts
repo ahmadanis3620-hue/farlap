@@ -257,6 +257,7 @@ export async function checkSource(now = Date.now()): Promise<void> {
   if (recovered || !running(session)) return;
   if (now - Math.max(lastFixAt ?? 0, sourceAt) < QUIET_MS || now - restartedAt < RESTART_EVERY_MS) return;
   restartedAt = now;
+  console.info(`Recorder: no fix for ${Math.round((now - Math.max(lastFixAt ?? 0, sourceAt)) / 1000)} s, so GPS starts again`);
   await enqueue('GPS restart', async () => {
     const s = useRecorder.getState().session;
     if (useRecorder.getState().recovered || !running(s)) return;
@@ -301,6 +302,8 @@ export async function checkLocation(): Promise<void> {
 function onAppState(state: AppStateStatus): void {
   watch();
   if (!useRecorder.getState().session) return;
+  // An app that is not active gets no taps, so this explains a Pause that does nothing.
+  console.info(`Recorder: the app is ${state}`);
   if (state === 'active') {
     void checkLocation().catch(() => undefined);
     void checkSource().catch(() => undefined);
@@ -316,6 +319,7 @@ export async function start(sport: Sport, workout?: Workout | null, paces?: Pace
   const problem = await requestLocation();
   if (problem) return problem;
   await restore();
+  asked('start');
   await enqueue('start', async () => {
     if (useRecorder.getState().session) return;
     lastSplit = { n: 0, movingS: 0 };

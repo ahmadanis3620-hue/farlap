@@ -83,8 +83,8 @@ export function Section({ title, action, children }: { title: string; action?: R
 }
 
 type ButtonKind = 'primary' | 'go' | 'quiet' | 'danger';
-export function Button({ title, onPress, kind = 'primary', icon, disabled, busy, style }: {
-  title: string; onPress: () => void; kind?: ButtonKind; icon?: IconName; disabled?: boolean; busy?: boolean; style?: StyleProp<ViewStyle>;
+export function Button({ title, onPress, onPressIn, kind = 'primary', icon, disabled, busy, style }: {
+  title: string; onPress: () => void; onPressIn?: () => void; kind?: ButtonKind; icon?: IconName; disabled?: boolean; busy?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   const { c } = useTheme();
   const look = {
@@ -94,7 +94,7 @@ export function Button({ title, onPress, kind = 'primary', icon, disabled, busy,
   const off = disabled || busy;
   return (
     <Pressable
-      accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={onPress}
+      accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={onPress} onPressIn={onPressIn}
       style={({ pressed }) => [{
         minHeight: 50, paddingHorizontal: space.l, borderRadius: radius.m, backgroundColor: look.bg,
         flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s, opacity: off ? 0.5 : pressed ? 0.8 : 1,

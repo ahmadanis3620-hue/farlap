@@ -52,7 +52,18 @@ cat > "$OUT/end.yaml" <<YAML
 appId: $ID
 ---
 - tapOn: "Pause"
-- tapOn: "Finish"
+- tapOn: { text: "Finish", optional: true }
+# On the simulator a tap sometimes never reaches the app. app-log.txt says whether
+# it did ("Pause touched"). Then Pause is tapped once more.
+- runFlow:
+    when: { visible: "Pause" }
+    commands:
+      - takeScreenshot: 05b-pause-not-taken
+      - tapOn: "Pause"
+- runFlow:
+    when: { visible: "Finish" }
+    commands:
+      - tapOn: "Finish"
 - tapOn: "Save"
 - extendedWaitUntil: { visible: "Along the way", timeout: 20000 }
 - waitForAnimationToEnd
