@@ -15,6 +15,11 @@ const phone = vi.hoisted(() => ({
   /** Registrations survive a restart, like the real ones. */
   registered: false,
   starts: 0, stops: 0, asks: 0,
+  /** When set, a request to start GPS gets no answer until release is called. */
+  hang: false,
+  /** When set, the question whether location is allowed gets no answer. */
+  hangAsk: false,
+  release: null as (() => void) | null,
   ask: null as StartProblem,
   allowed: null as StartProblem,
   state: 'active',
@@ -47,8 +52,15 @@ vi.mock('../../db/database', () => {
 vi.mock('../source', () => ({
   defineRecordingTask: (h: (fixes: RawFix[]) => Promise<void>) => { phone.handler = h; },
   requestLocation: async () => { phone.asks++; return phone.ask; },
-  locationProblem: async () => phone.allowed,
-  startSource: async () => { phone.starts++; phone.registered = true; },
+  locationProblem: async () => {
+    if (phone.hangAsk) await new Promise<void>(() => undefined);
+    return phone.allowed;
+  },
+  startSource: async () => {
+    phone.starts++;
+    if (phone.hang) await new Promise<void>((answer) => { phone.release = answer; });
+    phone.registered = true;
+  },
   stopSource: async () => { phone.stops++; phone.registered = false; },
   isSourceRunning: async () => phone.registered,
 }));
@@ -102,7 +114,7 @@ beforeEach(() => {
   db.exec('PRAGMA foreign_keys = ON;');
   for (const m of MIGRATIONS) db.exec(m);
   box.db = db;
-  Object.assign(phone, { handler: null, registered: false, starts: 0, stops: 0, asks: 0, ask: null, allowed: null });
+  Object.assign(phone, { handler: null, registered: false, starts: 0, stops: 0, asks: 0, hang: false, hangAsk: false, release: null, ask: null, allowed: null });
   said.length = 0;
 });
 afterEach(() => {
@@ -347,6 +359,39 @@ describe('GPS that stops without saying so', () => {
     expect(after.session!.id).toBe(before.session!.id);
     expect(after.points).toBe(before.points);
     expect(after.session!.phase).toBe('recording');
+  });
+  it('never holds up Pause or Finish when the phone does not answer', async () => {
+    const r = await launch();
+    await r.start('run');
+    await run(10, { fromM: 0, speed: 3 });
+    phone.starts = 0;
+    // The phone does not answer whether location is allowed.
+    phone.hangAsk = true;
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(phone.starts).toBe(0);
+    let lapped = false;
+    void r.lap().then(() => { lapped = true; });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(lapped).toBe(true);
+    // Next time it does, but it does not answer the request to start GPS.
+    phone.hangAsk = false;
+    phone.hang = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(phone.starts).toBe(1);
+    let paused = false;
+    void r.pause().then(() => { paused = true; });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(paused).toBe(true);
+    expect(r.useRecorder.getState().session!.phase).toBe('paused');
+    let saved = false;
+    void r.finish({ privacy: 'private' }).then(() => { saved = true; });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saved).toBe(true);
+    expect(r.useRecorder.getState().session).toBeNull();
+    // The answer comes after all: GPS must not stay on with nothing to record.
+    phone.release!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(phone.registered).toBe(false);
   });
   it('is left alone while paused, in the background, or while fixes arrive', async () => {
     const r = await launch();

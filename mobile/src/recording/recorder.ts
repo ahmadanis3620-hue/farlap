@@ -44,6 +44,8 @@ const RESTART_EVERY_MS = 30_000;
 /** While the app is open, the recording notes that it is alive this often, in ms. */
 const BEAT_MS = 30_000;
 const TICK_MS = 5000;
+/** How long asking the phone to start GPS may hold up the queue, in ms. */
+const GPS_WAIT_MS = 10_000;
 
 /** Points accepted but not yet written. Kept so a failed write is retried, not lost. */
 let unsaved: TrackPoint[] = [];
@@ -64,14 +66,38 @@ function enqueue(work: () => Promise<void>): Promise<void> {
 const isActive = (): boolean => AppState.currentState === 'active';
 const running = (s: machine.Session | null): s is machine.Session => s != null && !s.interrupted && s.phase !== 'paused';
 
+/**
+ * What a question to the phone answers, or `none` once GPS_WAIT_MS has passed.
+ * Pause and Finish wait behind GPS questions in the queue, and a phone that never
+ * answers would hold them up for good.
+ */
+async function answerOf<T, N>(question: Promise<T>, none: N): Promise<T | N> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    question,
+    new Promise<N>((done) => { timer = setTimeout(() => done(none), GPS_WAIT_MS); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+const NO_ANSWER = Symbol('no answer');
+
+/**
+ * Asks the phone to start GPS. A recording without GPS keeps its timer, and
+ * checkSource asks again later. If the answer comes after the recording ended,
+ * GPS is stopped again.
+ */
 async function begin(): Promise<void> {
   sourceAt = Date.now();
-  await startSource();
+  const asking = startSource();
+  if ((await answerOf(asking, NO_ANSWER)) === NO_ANSWER) {
+    void asking.then(async () => { if (!useRecorder.getState().session) await stopSource(); }).catch(() => undefined);
+  }
 }
 
 /** Starts GPS again if it is allowed, and notes on screen if it is not. */
 async function restart(): Promise<void> {
-  const problem = await locationProblem();
+  const problem = await answerOf(locationProblem(), NO_ANSWER);
+  if (problem === NO_ANSWER) return;
   useRecorder.setState({ location: problem });
   if (problem) return;
   await begin().catch(() => undefined);
