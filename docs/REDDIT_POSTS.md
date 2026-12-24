@@ -14,73 +14,149 @@ A few habits that keep posts up:
 
 Links used below:
 - Browser version, no install: https://ahmaddataguru.com/farlap/app
+- Sign-up for the phone apps: https://ahmaddataguru.com/farlap/notify.html
 - About page: https://ahmaddataguru.com/farlap
+
+Each post links to the sign-up with its own `?from=` tag. Every sign-up email shows
+that tag, the phone the person picked, and what they would use Farlap for. So you can
+see which posts bring people, and whether iPhone or Android should go first. A
+sign-up from the website itself shows `direct`.
 
 ---
 
 ## Post now
 
-These work today, because the browser version needs no install.
+Post these once the sign-up page is live. One or two a day, not all at once.
 
 ### r/SideProject
 
-**Title:** I built a free run and ride tracker that keeps your activities on your phone. Honest feedback wanted
+**Title:** I built a free run and ride tracker. The stores cost money, so sign-ups decide whether iPhone or Android gets it first
 
 **Text:**
 
-Hi all. I've been building Farlap, a GPS tracker for runs, rides, walks, and hikes.
-It's free, with no subscription, no account, and nothing locked behind a paywall. Your
-activities stay on your phone unless you choose to share one.
+Hi all. I've been building Farlap, a GPS tracker for runs, rides, walks and hikes.
+It's free: no subscription, no account, nothing behind a paywall. Your activities stay
+on your phone unless you choose to share one.
 
-What it does now:
-- Records 12 sports, with auto-pause, laps, live pace, and spoken updates every km or mile
-- Splits, elevation and pace charts, best efforts from 400 m to marathon, weekly goals, and shoe mileage
-- Imports GPX, TCX, and FIT files, and exports everything as GPX or a zip
-- Private places: if you ever share an activity, the start, the end, and places you mark are cut out on the phone before anything is uploaded
-- On iPhone, it saves your runs to Apple Health and brings in your Apple Watch workouts
+The iPhone and Android apps are built and in testing. Getting into the stores costs
+money and time (Apple charges $99 a year; Google wants 12 testers for 14 days), so
+before I pay for either, I'd like to know people would actually use it.
 
-The Android and iPhone apps are in testing. You can try the browser version now, with
-no install and no sign-up: https://ahmaddataguru.com/farlap/app
+- Try it now in your browser, no install: https://ahmaddataguru.com/farlap/app
+- If you'd use it on your phone, leave your email and pick your phone:
+  https://ahmaddataguru.com/farlap/notify.html?from=sideproject
+  Whichever phone gets more sign-ups goes first. You get one email when it's out.
 
-Two questions: what would make you switch from the tracker you use now, and what's
-missing or confusing? If you'd like to test the phone app, comment and I'll send you
-the link when the test opens.
+What it does:
+- Records 12 sports, with auto-pause, laps, and spoken pace every km or mile
+- Guided run-walk workouts and free training plans, from your first run to a half marathon
+- Splits, pace and elevation charts, best efforts, goals, shoe mileage
+- Imports GPX, TCX and FIT files, and exports everything
+- Share a picture of a run, with your start and end left out
+
+Honest feedback welcome. What would make you switch from the app you use now?
 
 ### r/alphaandbetausers
 
-**Title:** [Android/iOS/Web] Farlap: a free GPS tracker for runs, rides, and hikes. No account, data stays on your phone
+**Title:** [iOS/Android/Web] Farlap, a free GPS tracker for runs, rides and hikes. Looking for early users
 
 **Text:**
 
-Looking for early users for Farlap, a tracker I'm building on my own.
+I'm a solo developer looking for early users for Farlap.
 
-- Free: no subscription, no ads right now, nothing locked
-- No account needed. Activities are saved on your phone
-- Records with the screen off, and picks up again if the phone closes the app
-- Brings in your old GPX, TCX, and FIT files, and exports all of it
-- On iPhone, works with Apple Health, so Apple Watch workouts come in with their route
+- Free, with no subscription and nothing locked
+- No account needed. Your activities are saved on your phone
+- Guided workouts that tell you each step out loud, and free training plans
+- Works with Apple Health on iPhone and Health Connect on Android
 
-Try it in the browser now: https://ahmaddataguru.com/farlap/app
+Two ways to help:
+1. Try the browser version, no install: https://ahmaddataguru.com/farlap/app
+2. Join the list for the phone app and tell me which phone you have:
+   https://ahmaddataguru.com/farlap/notify.html?from=alphabeta
+   The list decides whether iPhone or Android comes first, and the first people on it
+   get asked to test before the launch.
 
-The Android and iPhone versions open for testing soon. Comment or send me a message
-if you want in. I'd most like to hear what feels clunky compared with what you use now.
+What feels clunky or missing compared with what you use now?
 
 ### r/TestMyApp
 
-**Title:** Test my free run and ride tracker: 5 minutes in your phone's browser
+**Title:** Test my free run tracker in your phone's browser: 5 minutes, no install
 
 **Text:**
 
 I'm the developer of Farlap, a free GPS tracker with no account and no subscription.
-Here is a quick test that helps me a lot:
+A quick test that helps me a lot:
 
 1. Open https://ahmaddataguru.com/farlap/app on your phone and allow location.
 2. Pick Walk, press Start, and walk for about 5 minutes. Keep the screen on: the
-   browser version stops when the screen locks, the phone apps do not.
+   browser version stops when the screen locks. The phone apps keep going.
 3. Finish, then look at the map, the splits, and the Journal.
-4. Tell me what was confusing, what looked wrong, and the phone and browser you used.
+4. Tell me what was confusing, what looked wrong, and your phone and browser.
 
-Android and iPhone test versions come next, and I'm happy to test your app in return.
+If you'd like the phone app, the sign-up is here and asks which phone you have:
+https://ahmaddataguru.com/farlap/notify.html?from=testmyapp
+
+Happy to test your app in return. Leave the link.
+
+### r/reactnative
+
+Check the subreddit's rules first: some weeks it wants projects in a pinned thread.
+
+**Title:** I built a GPS activity tracker with Expo for iOS, Android and the web. What was harder than I expected
+
+**Text:**
+
+Farlap records runs, rides and hikes, works without an account, and keeps everything
+on the phone in SQLite. One codebase, Expo SDK 58, Expo Router, MapLibre for maps.
+A few things that took longer than I thought:
+
+- **Background GPS.** Location updates go through a background task, and every point
+  is saved the moment it arrives, so a recording survives the phone killing the app.
+  Pause, Lap and Finish go through one queue, and a GPS restart that gets no answer
+  gives up after 10 seconds, so it can't hold them up for long.
+- **The web build.** The same app runs in the browser, but a browser stops recording
+  when the screen locks, so the page says it's a test drive, not a run tracker.
+- **Accessibility.** A card that's a button, with another button inside it, hides the
+  inner one from VoiceOver. My "Start this run" button was unreachable until the
+  iPhone tests caught it.
+- **Testing on GitHub's Macs.** Maestro on the iOS simulator works, but on a busy
+  runner a link can reach the app 46 seconds late, and the odd tap seemed never to
+  arrive. Logging which screen opens, and when JavaScript was busy, was what
+  finally told the app's bugs apart from the simulator's.
+
+Try it in your browser: https://ahmaddataguru.com/farlap/app
+Phone app sign-up: https://ahmaddataguru.com/farlap/notify.html?from=reactnative
+
+Happy to go into detail on any of it.
+
+### r/webdev (Saturdays only)
+
+r/webdev allows showing your own project only on Showoff Saturday. Post on a
+Saturday, and check the title format the rules ask for.
+
+**Title:** [Showoff Saturday] A free GPS run tracker that runs in the browser and keeps every activity on your device
+
+**Text:**
+
+Farlap is a run, ride and hike tracker. The browser version is the same React Native
+code as the phone apps, built for the web with Expo. There's no account: activities
+are stored in the browser's own storage, and maps come from OpenFreeMap.
+
+Try it: https://ahmaddataguru.com/farlap/app
+
+What I'd like feedback on: does it feel like a web page or like an app, and what
+breaks on your browser? Phone apps are coming, and you can join the list here:
+https://ahmaddataguru.com/farlap/notify.html?from=webdev
+
+### r/InternetIsBeautiful
+
+Read the rules first: this subreddit takes websites that need no sign-up, and some
+weeks it removes anything that looks like an app advert. If it fits, post only the
+browser link, with no sign-up link.
+
+**Title:** A free run and ride tracker that works right in your phone's browser, with no account and nothing uploaded
+
+**Link:** https://ahmaddataguru.com/farlap/app
 
 ---
 
@@ -199,3 +275,4 @@ up to 30 minutes without stopping. It keeps recording with the screen off. What 
 make it more useful to you, and what annoys you about the app you use now?
 
 Try it if you like: https://ahmaddataguru.com/farlap/app
+The phone app sign-up: https://ahmaddataguru.com/farlap/notify.html?from=c25k

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get Farlap on your phone</title>
+<meta name="description" content="Leave your email, and hear once when Farlap is in the App Store or on Google Play.">
+<link rel="icon" href="./favicon.png">
+<link rel="stylesheet" href="./style.css">
+<style>
+.signup { background: var(--card); border-radius: 22px; padding: 1.35rem; margin-block: 1.5rem; display: grid; gap: 1.1rem; }
+.signup label, .signup legend { font-weight: 600; display: block; margin-bottom: .35rem; padding: 0; }
+.signup fieldset { border: 0; margin: 0; padding: 0; }
+.signup input[type=email], .signup textarea {
+  font: inherit; width: 100%; padding: .7rem .85rem; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--bg); color: var(--ink);
+}
+.signup input:focus-visible, .signup textarea:focus-visible { outline: 3px solid var(--go); outline-offset: 1px; }
+.signup .choices { display: flex; flex-wrap: wrap; gap: .6rem; }
+.signup .choices label { font-weight: 400; display: inline-flex; align-items: center; gap: .45rem; min-height: 44px;
+  padding: .3rem .95rem; border: 1px solid var(--line); border-radius: 12px; margin: 0; cursor: pointer; }
+.signup .choices label:has(input:checked) { border-color: var(--go); background: var(--sunken); }
+.signup .hint { color: var(--soft); font-size: .93rem; margin: .3rem 0 0; }
+.signup button { background: var(--go); color: var(--bg); justify-self: start; font-size: 1.05rem; padding-inline: 1.4rem; }
+.signup button[disabled] { opacity: .6; cursor: progress; }
+.trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.said { border-radius: 16px; padding: 1rem 1.2rem; margin-block: 1.5rem; }
+.said.good { background: var(--brand-soft); }
+.said.bad { background: var(--warn-soft); color: var(--warn); }
+/* Without JavaScript the form posts away, and comes back to #thanks. */
+#thanks { display: none; }
+#thanks:target { display: block; }
+#thanks:target ~ form { display: none; }
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <a class="mark" href="./">Farlap</a>
+  <nav aria-label="Main"><a href="./app/">Try it</a><a href="./privacy.html">Privacy</a></nav>
+</header>
+<main class="wrap text">
+  <h1>Get Farlap on your phone</h1>
+  <p>Farlap is a free tracker for runs, rides, walks and hikes, with no subscription and no account. The phone apps are in testing. Leave your email and I will write when Farlap is in the App Store or on Google Play.</p>
+  <p>Until then, you can <a href="./app/">try it in your browser</a>.</p>
+
+  <div id="thanks" class="said good" role="status" tabindex="-1">
+    <p><b>Thanks, you are on the list.</b> I will email you when Farlap is ready for your phone.</p>
+  </div>
+
+  <!-- YOUR_FORM_CODE is the random string FormSubmit sends once the form is activated. It stands in for the email address that receives sign-ups, so that address is never on this page. -->
+  <form class="signup" action="https://formsubmit.co/YOUR_FORM_CODE" method="POST" data-code="YOUR_FORM_CODE">
+    <div>
+      <label for="email">Your email</label>
+      <input id="email" name="email" type="email" required autocomplete="email" inputmode="email" maxlength="200">
+    </div>
+    <fieldset>
+      <legend>Which phone do you have?</legend>
+      <div class="choices">
+        <label><input type="radio" name="phone" value="iPhone" required> iPhone</label>
+        <label><input type="radio" name="phone" value="Android"> Android</label>
+        <label><input type="radio" name="phone" value="Both"> Both</label>
+      </div>
+      <p class="hint">This decides which app comes first.</p>
+    </fieldset>
+    <div>
+      <label for="use">What would you use it for? <span style="font-weight:400;color:var(--soft)">(optional)</span></label>
+      <textarea id="use" name="use" rows="2" maxlength="500" placeholder="For example: running three times a week, or rides to work"></textarea>
+    </div>
+    <div class="trap" aria-hidden="true">
+      <label for="honey">Leave this empty</label>
+      <input id="honey" type="text" name="_honey" tabindex="-1" autocomplete="off">
+    </div>
+    <input type="hidden" name="from">
+    <input type="hidden" name="_subject" value="New Farlap sign-up">
+    <input type="hidden" name="_template" value="table">
+    <input type="hidden" name="_next" value="https://ahmaddataguru.com/farlap/notify.html#thanks">
+    <div>
+      <button type="submit">Tell me when it is ready</button>
+      <p class="hint">I use your email only to tell you when Farlap is in the stores, and perhaps once to ask whether you would like to test it first. It reaches me through FormSubmit. More in the <a href="./privacy.html#signup">privacy page</a>.</p>
+    </div>
+    <div class="said bad" role="alert" hidden>That did not go through. Please try again in a minute, or write to me through <a href="https://ahmaddataguru.com/#contact">ahmaddataguru.com</a>.</div>
+  </form>
+</main>
+<footer class="wrap foot">
+  <p>Farlap is made by <a href="https://ahmaddataguru.com/">Ahmad Anis</a>. It is an independent project and is not connected to any other fitness app.</p>
+  <nav aria-label="More"><a href="./privacy.html">Privacy</a><a href="./feedback.html">Feedback</a><a href="https://ahmaddataguru.com/#contact">Contact</a></nav>
+</footer>
+<script>
+// Sends the form without leaving the page. If that fails, nothing is lost: the person can try again.
+(function () {
+  var form = document.querySelector('.signup');
+  var thanks = document.getElementById('thanks');
+  var bad = form.querySelector('.said.bad');
+  var button = form.querySelector('button');
+  // Which post or page the link came from, such as ?from=sideproject, so sign-ups can be counted per place.
+  var from = (new URLSearchParams(location.search).get('from') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
+  form.elements.from.value = from || 'direct';
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (form.elements._honey.value) return;
+    var data = {};
+    new FormData(form).forEach(function (v, k) { if (k !== '_next') data[k] = v; });
+    button.disabled = true;
+    bad.hidden = true;
+    fetch('https://formsubmit.co/ajax/' + form.getAttribute('data-code'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(data),
+    }).then(function (r) { return r.json(); }).then(function (r) {
+      if (String(r.success) !== 'true') throw new Error(r.message || 'Not sent');
+      form.hidden = true;
+      thanks.style.display = 'block';
+      thanks.focus();
+    }).catch(function () {
+      bad.hidden = false;
+      button.disabled = false;
+    });
+  });
+})();
+</script>
+</body>
+</html>
