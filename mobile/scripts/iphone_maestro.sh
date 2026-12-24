@@ -7,9 +7,11 @@ maestro_test() {
   local yaml="$1" said newest
   said="$(mktemp)"
   if maestro ${UDID:+--device "$UDID"} test "$yaml" 2>&1 | tee "$said"; then rm -f "$said"; return 0; fi
-  newest="$(ls -td "$HOME"/.maestro/tests/*/ 2>/dev/null | head -1)"
-  if ! cat "$said" "${newest}maestro.log" 2>/dev/null \
-      | grep -qE 'driver not ready in time|DriverTimeoutException|DeviceUnreachable|became unreachable'; then
+  newest="$(ls -td "$HOME"/.maestro/tests/*/ 2>/dev/null | head -1)" || true
+  # grep reads the files itself: "cat | grep -q" counts as failed under pipefail when
+  # grep stops at the first match before cat has written a long log.
+  if ! grep -qsE 'driver not ready in time|DriverTimeoutException|DeviceUnreachable|became unreachable' \
+      "$said" "${newest}maestro.log"; then
     rm -f "$said"; return 1
   fi
   rm -f "$said"

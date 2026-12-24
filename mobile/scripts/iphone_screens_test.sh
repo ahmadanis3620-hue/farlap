@@ -17,11 +17,13 @@ print([d['udid'] for l in json.load(sys.stdin)['devices'].values() for d in l][0
 # link. On a slow Mac the question can come many seconds later, so it is looked for
 # three times (one look lasts about 7 seconds). The link itself once reached the app
 # 46 seconds late, so screens get 90 seconds to appear. A question left over from a
-# test that broke off is cancelled first. "-" stays on the screen there is.
+# test that broke off is cancelled first. If the first test broke off before Get started,
+# the app is still on Welcome, and Go would send it back there, so that is done here.
+# "-" stays on the screen there is.
 flow() {
   local name="$1" link="$2"; shift 2
   { printf 'appId: %s\n---\n' "$ID"
-    [ "$link" = - ] || printf -- '- runFlow:\n    when: { visible: "Open in .*" }\n    commands:\n      - tapOn: "Cancel"\n- openLink: "farlap://%s"\n- repeat:\n    times: 3\n    commands:\n      - tapOn: { text: "Open", optional: true }\n' "$link"
+    [ "$link" = - ] || printf -- '- runFlow:\n    when: { visible: "Open in .*" }\n    commands:\n      - tapOn: "Cancel"\n- runFlow:\n    when: { visible: "Get started" }\n    commands:\n      - tapOn: "Get started"\n- openLink: "farlap://%s"\n- repeat:\n    times: 3\n    commands:\n      - tapOn: { text: "Open", optional: true }\n' "$link"
     printf '%s\n' "$*"; } > "$OUT/$name.yaml"
   maestro_test "$OUT/$name.yaml"
 }
