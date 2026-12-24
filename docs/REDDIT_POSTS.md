@@ -1,9 +1,9 @@
 # Reddit posts for Farlap
 
-Ready to copy. Post them yourself, from your own account. Before each one, open the
-subreddit's **Rules** and check the title format and flair it asks for: Reddit would
-not let Claude read the rules pages, so these follow what each subreddit is for, not
-its exact rules.
+Ready to copy. Post them yourself, from your own account. The rules of the "Post now"
+subreddits were read on 23 December 2026, and each post follows them; the notes under
+each heading say what the rules ask. Rules change, so glance at them again before
+posting, and pick a flair if the subreddit asks for one.
 
 A few habits that keep posts up:
 - Post one or two a day, not all at once. The same text in many places on one day
@@ -29,6 +29,9 @@ sign-up from the website itself shows `direct`.
 Post these once the sign-up page is live. One or two a day, not all at once.
 
 ### r/SideProject
+
+Rules: none of its own beyond Reddit's. It is for sharing side projects and getting
+feedback, which is what this post does.
 
 **Title:** I built a free run and ride tracker. The stores cost money, so sign-ups decide whether iPhone or Android gets it first
 
@@ -58,6 +61,9 @@ Honest feedback welcome. What would make you switch from the app you use now?
 
 ### r/alphaandbetausers
 
+Rules: none of its own beyond Reddit's. It is for recruiting early users, and posts
+there start with the platform in brackets, as this title does.
+
 **Title:** [iOS/Android/Web] Farlap, a free GPS tracker for runs, rides and hikes. Looking for early users
 
 **Text:**
@@ -80,6 +86,9 @@ What feels clunky or missing compared with what you use now?
 
 ### r/TestMyApp
 
+Rules: no spam (such as advertising in other people's comments) and no soliciting:
+"a place to test apps, not peddle your junk". A free app asking for testers fits.
+
 **Title:** Test my free run tracker in your phone's browser: 5 minutes, no install
 
 **Text:**
@@ -100,7 +109,10 @@ Happy to test your app in return. Leave the link.
 
 ### r/reactnative
 
-Check the subreddit's rules first: some weeks it wants projects in a pinned thread.
+Rule 1 bans self-promotion, but allows a write-up that links to your project if the
+write-up itself is not an advert. So this post is the lessons learned, with a link to
+the code and no sign-up link. If you are unsure, message the moderators first: the
+rule invites that.
 
 **Title:** I built a GPS activity tracker with Expo for iOS, Android and the web. What was harder than I expected
 
@@ -124,15 +136,17 @@ A few things that took longer than I thought:
   arrive. Logging which screen opens, and when JavaScript was busy, was what
   finally told the app's bugs apart from the simulator's.
 
-Try it in your browser: https://ahmaddataguru.com/farlap/app
-Phone app sign-up: https://ahmaddataguru.com/farlap/notify.html?from=reactnative
+The code is public: https://github.com/ahmadanis3620-hue/farlap
+It also runs in the browser: https://ahmaddataguru.com/farlap/app
 
 Happy to go into detail on any of it.
 
 ### r/webdev (Saturdays only)
 
-r/webdev allows showing your own project only on Showoff Saturday. Post on a
-Saturday, and check the title format the rules ask for.
+Rules: your own project only on a Saturday, with the Showoff Saturday flair; no
+commercial promotion ("think project, not product"); focus on the technical side.
+Rule 8 also removes posts written by an AI, and this draft was written by Claude, so
+**rewrite it in your own words** before posting, or skip this one.
 
 **Title:** [Showoff Saturday] A free GPS run tracker that runs in the browser and keeps every activity on your device
 
@@ -145,14 +159,15 @@ are stored in the browser's own storage, and maps come from OpenFreeMap.
 Try it: https://ahmaddataguru.com/farlap/app
 
 What I'd like feedback on: does it feel like a web page or like an app, and what
-breaks on your browser? Phone apps are coming, and you can join the list here:
-https://ahmaddataguru.com/farlap/notify.html?from=webdev
+breaks on your browser? The code is public: https://github.com/ahmadanis3620-hue/farlap
 
 ### r/InternetIsBeautiful
 
-Read the rules first: this subreddit takes websites that need no sign-up, and some
-weeks it removes anything that looks like an app advert. If it fits, post only the
-browser link, with no sign-up link.
+**Skip for now.** Rule 11 turns away accounts whose recent activity is mostly about
+their own site (it asks that 90% is not), which will be true after this week's posts.
+Rule 2 also removes sites that do much the same as well-known ones, and run trackers
+are common. Try it later, when your account has plenty of other activity, with only
+the browser link.
 
 **Title:** A free run and ride tracker that works right in your phone's browser, with no account and nothing uploaded
 
