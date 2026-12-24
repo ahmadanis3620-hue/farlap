@@ -18,9 +18,10 @@ xcrun simctl install "$UDID" "$APP_PATH"
 xcrun simctl launch "$UDID" "$ID" >/dev/null
 sleep 8
 # Opens a screen by its link, then runs the steps. iOS asks before an app opens its own
-# link, and on a slow Mac the question can come many seconds later: one look for it
-# lasts about 7 seconds, so it looks three times. A question left over from a test
-# that broke off is cancelled first. "-" stays on the screen there is.
+# link. On a slow Mac the question can come many seconds later, so it is looked for
+# three times (one look lasts about 7 seconds). The link itself once reached the app
+# 46 seconds late, so screens get 90 seconds to appear. A question left over from a
+# test that broke off is cancelled first. "-" stays on the screen there is.
 flow() {
   local name="$1" link="$2"; shift 2
   { printf 'appId: %s\n---\n' "$ID"
@@ -30,7 +31,7 @@ flow() {
 }
 
 flow health-on apple-health '
-- extendedWaitUntil: { visible: "Save my recordings", timeout: 30000 }
+- extendedWaitUntil: { visible: "Save my recordings", timeout: 90000 }
 - takeScreenshot: 07-apple-health
 - tapOn: "Save my recordings"
 - extendedWaitUntil: { visible: "Allow", timeout: 20000 }
@@ -46,7 +47,7 @@ xcrun simctl location "$UDID" start --speed=3 --interval=1 51.5060,-0.1200 51.51
 flow health-start go '
 - tapOn: "Start run"
 - tapOn: { text: "Continue", optional: true }
-- extendedWaitUntil: { visible: "Pause", timeout: 30000 }'
+- extendedWaitUntil: { visible: "Pause", timeout: 90000 }'
 sleep 30
 flow health-save - '
 - tapOn: "Pause"

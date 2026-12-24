@@ -1,6 +1,6 @@
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { AppState, View } from 'react-native';
+import { AppState, Pressable, View } from 'react-native';
 import { formatDistance, formatDuration } from '../../core/format';
 import { formTrend } from '../../core/load';
 import { addDays, dailyLoads, goalProgress, startOfPeriod, sumOf, weekStreak } from '../../core/period';
@@ -108,17 +108,25 @@ function PlanCard() {
   if (!plan) return null;
   const next = nextWorkout(plan);
   const info = PLAN_INFO[plan.kind];
+  const progress = `${info.title}, ${plan.done.length} of ${info.weeks * PER_WEEK} done`;
+  const upNext = next ? `Next: ${next.title}` : 'Plan finished. Well done!';
+  const steps = next ? workoutSummary(next.steps, units) : null;
+  // Two controls side by side, not one inside the other: iPhone screen readers
+  // cannot reach a button inside another button.
   return (
-    <Card onPress={() => router.push('/plan' as Href)} label={`${info.title} plan`}>
-      <Row>
-        <Icon name="calendar-check" tone="go" />
-        <View style={{ flex: 1 }}>
-          <T v="small" tone="soft">{`${info.title}, ${plan.done.length} of ${info.weeks * PER_WEEK} done`}</T>
-          <T v="strong">{next ? `Next: ${next.title}` : 'Plan finished. Well done!'}</T>
-          {next ? <T v="small" tone="soft">{workoutSummary(next.steps, units)}</T> : null}
-        </View>
-        <Icon name="chevron-right" tone="faint" />
-      </Row>
+    <Card>
+      <Pressable accessibilityRole="button" accessibilityLabel={[progress, upNext, steps].filter(Boolean).join('. ')}
+        accessibilityHint="Opens the plan" onPress={() => router.push('/plan' as Href)} style={({ pressed }) => pressed && { opacity: 0.75 }}>
+        <Row>
+          <Icon name="calendar-check" tone="go" />
+          <View style={{ flex: 1 }}>
+            <T v="small" tone="soft">{progress}</T>
+            <T v="strong">{upNext}</T>
+            {steps ? <T v="small" tone="soft">{steps}</T> : null}
+          </View>
+          <Icon name="chevron-right" tone="faint" />
+        </Row>
+      </Pressable>
       {next ? <Button title="Start this run" kind="go" icon="play" onPress={() => router.navigate({ pathname: '/go', params: { workout: next.id } } as Href)} /> : null}
     </Card>
   );

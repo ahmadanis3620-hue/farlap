@@ -14,9 +14,10 @@ print([d['udid'] for l in json.load(sys.stdin)['devices'].values() for d in l][0
 
 # A row with details is read out as "title, details", so its taps end in .*
 # Opens a screen by its link, then runs the steps. iOS asks before an app opens its own
-# link, and on a slow Mac the question can come many seconds later: one look for it
-# lasts about 7 seconds, so it looks three times. A question left over from a test
-# that broke off is cancelled first. "-" stays on the screen there is.
+# link. On a slow Mac the question can come many seconds later, so it is looked for
+# three times (one look lasts about 7 seconds). The link itself once reached the app
+# 46 seconds late, so screens get 90 seconds to appear. A question left over from a
+# test that broke off is cancelled first. "-" stays on the screen there is.
 flow() {
   local name="$1" link="$2"; shift 2
   { printf 'appId: %s\n---\n' "$ID"
@@ -30,7 +31,7 @@ xcrun simctl terminate "$UDID" "$ID" 2>/dev/null || true
 xcrun simctl launch "$UDID" "$ID" >/dev/null || true
 sleep 5
 flow screens-workouts workouts '
-- extendedWaitUntil: { visible: "Any time", timeout: 30000 }
+- extendedWaitUntil: { visible: "Any time", timeout: 90000 }
 - takeScreenshot: 12-workouts
 - tapOn: "Run and walk.*"
 - extendedWaitUntil: { visible: "Start run", timeout: 20000 }
@@ -38,7 +39,7 @@ flow screens-workouts workouts '
 - takeScreenshot: 13-go-with-workout'
 
 flow screens-plan plan '
-- extendedWaitUntil: { visible: "Pick a goal", timeout: 30000 }
+- extendedWaitUntil: { visible: "Pick a goal", timeout: 90000 }
 - takeScreenshot: 14-plans
 - tapOn: "Start this plan"
 - extendedWaitUntil: { visible: "Week 1", timeout: 20000 }
@@ -46,7 +47,7 @@ flow screens-plan plan '
 
 flow screens-today go '
 - tapOn: "Today(, tab.*)?"
-- extendedWaitUntil: { visible: "Start this run", timeout: 30000 }
+- extendedWaitUntil: { visible: "Start this run", timeout: 90000 }
 - takeScreenshot: 16-today-with-plan'
 
 flow screens-settings settings '
@@ -55,7 +56,7 @@ flow screens-settings settings '
 
 # A card is read out as "title, sport, day, ...", so this finds the run iphone_test.sh saved.
 flow screens-picture journal '
-- extendedWaitUntil: { visible: ".*, Run, .*", timeout: 30000 }
+- extendedWaitUntil: { visible: ".*, Run, .*", timeout: 90000 }
 - tapOn: { text: ".*, Run, .*", index: 0 }
 - extendedWaitUntil: { visible: "More options", timeout: 20000 }
 - tapOn: "More options"
