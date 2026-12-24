@@ -1,6 +1,8 @@
 # Builds the iPhone app without signing it, so it can be installed for free with
 # your own Apple Account. See docs/TESTING_ON_A_PHONE.md.
 # Runs only when started by hand: Mac minutes count ten times on private repos.
+# The simulator tests and the iPhone build run on two Macs at once, and the build is
+# published only when both finish.
 name: iPhone
 on:
   workflow_dispatch:
@@ -12,9 +14,10 @@ on:
 permissions: { contents: read }
 concurrency: { group: iphone, cancel-in-progress: true }
 jobs:
-  build:
+  simulator:
+    if: inputs.simulator
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 100
     defaults: { run: { working-directory: mobile } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,7 +29,6 @@ jobs:
       - run: npx expo prebuild --platform ios --no-install
       - run: cd ios && pod install
       - name: Build for the simulator
-        if: inputs.simulator
         # Expo's module scan gives up after 5 seconds on a busy Mac and says to build again.
         run: |
           for try in 1 2; do
@@ -37,26 +39,45 @@ jobs:
             echo "::warning::The simulator build failed, so it is built again"
           done
       - name: Record a simulated run
-        if: inputs.simulator
         run: bash scripts/iphone_test.sh build/sim/Build/Products/Release-iphonesimulator/Farlap.app shots
       - name: Try Apple Health on the simulator
         id: health
-        if: always() && inputs.simulator
+        if: always()
         continue-on-error: true
-        run: bash scripts/iphone_health_test.sh build/sim/Build/Products/Release-iphonesimulator/Farlap.app shots
+        run: bash scripts/iphone_health_test.sh shots
       - name: Open the training screens and share a picture
         id: screens
-        if: always() && inputs.simulator
+        if: always()
         continue-on-error: true
         run: bash scripts/iphone_screens_test.sh shots
       - name: Open the browser version in Safari
         id: safari
-        if: always() && inputs.simulator
+        if: always()
         continue-on-error: true
         run: bash scripts/iphone_safari_test.sh https://ahmaddataguru.com/farlap/app/ shots
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && inputs.simulator
+        if: always()
         with: { name: iphone-test, path: mobile/shots, retention-days: 14 }
+      - name: Say which extra checks failed
+        # The steps above that may fail still get a green tick, so this lists them.
+        if: always()
+        env:
+          RESULTS: "Apple Health test=${{ steps.health.outcome }};Training screens and picture test=${{ steps.screens.outcome }};Safari test=${{ steps.safari.outcome }}"
+        run: bash scripts/ci_outcomes.sh
+
+  phone:
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: xcodebuild -version
+      - run: npm ci --no-audit --no-fund
+      - run: npx expo prebuild --platform ios --no-install
+      - run: cd ios && pod install
       - name: Build for iPhone
         run: |
           for try in 1 2; do
@@ -80,24 +101,17 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: farlap-iphone, path: "mobile/farlap-iphone*.ipa", retention-days: 14 }
       - name: Say which extra checks failed
-        # The steps above that may fail still get a green tick, so this lists them.
         if: always()
         env:
-          RESULTS: "Apple Health test=${{ steps.health.outcome }};Training screens and picture test=${{ steps.screens.outcome }};Safari test=${{ steps.safari.outcome }};Copy with Apple Health=${{ steps.healthcopy.outcome }}"
-        run: |
-          echo "### Extra checks" >> "$GITHUB_STEP_SUMMARY"
-          IFS=';'
-          for r in $RESULTS; do
-            case "$r" in
-              *=failure) echo "::warning::${r%=*} failed"; echo "- ${r%=*}: FAILED" >> "$GITHUB_STEP_SUMMARY" ;;
-              *=success) echo "- ${r%=*}: passed" >> "$GITHUB_STEP_SUMMARY" ;;
-              *) echo "- ${r%=*}: did not run" >> "$GITHUB_STEP_SUMMARY" ;;
-            esac
-          done
+          RESULTS: "Copy with Apple Health=${{ steps.healthcopy.outcome }}"
+        run: bash scripts/ci_outcomes.sh
 
   publish:
     # Separate, so that nothing from npm or CocoaPods ever runs with write access.
-    needs: build
+    # Waits for the simulator tests too, when they run, so a build that cannot record is
+    # never published.
+    needs: [simulator, phone]
+    if: always() && needs.phone.result == 'success' && (needs.simulator.result == 'success' || needs.simulator.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: { contents: write }

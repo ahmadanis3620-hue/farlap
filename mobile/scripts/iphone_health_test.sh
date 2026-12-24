@@ -2,9 +2,9 @@
 # Tries Apple Health on the simulator, after iphone_test.sh. Turns on saving, records a
 # short run, checks it was saved without an error, then brings in workouts. The run
 # Farlap saved itself must be skipped, so nothing is added.
-#   bash iphone_health_test.sh <Farlap.app built for the simulator, signed by Xcode> <folder for screenshots>
+#   bash iphone_health_test.sh <folder for screenshots>
 set -euo pipefail
-APP_PATH="$1"; OUT="$(mkdir -p "$2" && cd "$2" && pwd)"; ID=com.ahmaddataguru.farlap
+OUT="$(mkdir -p "$1" && cd "$1" && pwd)"; ID=com.ahmaddataguru.farlap
 export PATH="$PATH:$HOME/.maestro/bin"
 . "$(dirname "$0")/iphone_maestro.sh"
 trap 'cp -R "$HOME/.maestro/tests" "$OUT/maestro-health" 2>/dev/null || true' EXIT
@@ -12,9 +12,9 @@ UDID=$(xcrun simctl list devices booted -j | python3 -c "
 import json, sys
 print([d['udid'] for l in json.load(sys.stdin)['devices'].values() for d in l][0])")
 
-# Installing over the app keeps its data, so the welcome screen does not come back.
+# The app iphone_test.sh installed is started again, with its data. Installing it again
+# made iOS take minutes to pass the app its links on a busy Mac.
 xcrun simctl terminate "$UDID" "$ID" 2>/dev/null || true
-xcrun simctl install "$UDID" "$APP_PATH"
 xcrun simctl launch "$UDID" "$ID" >/dev/null
 sleep 8
 # Opens a screen by its link, then runs the steps. iOS asks before an app opens its own
