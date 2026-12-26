@@ -21,6 +21,8 @@ export interface Session {
   pauseStartedAt: number | null;
   /** Times at which the person pressed Lap. */
   laps: number[];
+  /** The main timer's seconds at each Lap press, so the live lap time leaves out pauses. Missing in older sessions. */
+  lapsActiveS?: number[];
   /** Also holds where the person stands during an auto-pause. */
   filter: FilterState;
   totals: Totals;
@@ -155,7 +157,20 @@ export function resume(s: Session, now: number): Session {
 export function lap(s: Session, now: number): Session {
   const last = s.laps[s.laps.length - 1] ?? s.startedAt;
   // Ignore double taps.
-  return s.phase === 'recording' && now - last >= 1000 ? { ...s, laps: [...s.laps, now] } : s;
+  if (s.phase !== 'recording' || now - last < 1000) return s;
+  return { ...s, laps: [...s.laps, now], lapsActiveS: [...(s.lapsActiveS ?? []), activeSeconds(s, now)] };
+}
+
+/**
+ * Seconds in the current lap, without pauses or auto-pauses, like the main timer.
+ * Null before the first Lap press. A session saved by an older version, which did
+ * not note the timer at each press, falls back to clock time.
+ */
+export function lapSeconds(s: Session, now: number): number | null {
+  const at = s.laps[s.laps.length - 1];
+  if (at == null) return null;
+  const from = s.lapsActiveS?.length === s.laps.length ? s.lapsActiveS[s.lapsActiveS.length - 1] : undefined;
+  return from == null ? Math.max(0, (now - at) / 1000) : Math.max(0, activeSeconds(s, now) - from);
 }
 
 /** Seconds on the main timer: clock time without pauses. */

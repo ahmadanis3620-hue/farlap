@@ -2,18 +2,12 @@ import { Redirect, router } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { useEffect } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { isSocialAvailable } from '../../backend/client';
 import { useSettings } from '../../db/settings';
 import { restore, useRecorder } from '../../recording/recorder';
-import { Icon, type IconName } from '../../ui/kit';
+import { Icon } from '../../ui/kit';
+import { TABS, tabShown } from '../../ui/tabs';
 import { useTheme } from '../../ui/theme';
-
-const TABS: { name: string; title: string; icon: IconName }[] = [
-  { name: 'index', title: 'Today', icon: 'white-balance-sunny' },
-  { name: 'journal', title: 'Journal', icon: 'notebook-outline' },
-  { name: 'go', title: 'Go', icon: 'play-circle' },
-  { name: 'places', title: 'Places', icon: 'map-outline' },
-  { name: 'people', title: 'People', icon: 'account-group-outline' },
-];
 
 export default function TabsLayout() {
   const { c } = useTheme();
@@ -33,6 +27,8 @@ export default function TabsLayout() {
       {TABS.map((t) => (
         <Tabs.Screen key={t.name} name={t.name} options={{
           title: t.title,
+          // A hidden tab keeps its screen, so links to it still open.
+          href: tabShown(t, isSocialAvailable()) ? undefined : null,
           tabBarBadge: t.name === 'go' && recording ? '●' : undefined,
           tabBarBadgeStyle: { backgroundColor: c.go, color: c.onGo },
           tabBarIcon: ({ focused }) => <Icon name={t.icon} size={t.name === 'go' ? 30 : 24} tone={t.name === 'go' ? 'go' : focused ? 'brand' : 'soft'} />,

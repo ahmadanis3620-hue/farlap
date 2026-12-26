@@ -2,7 +2,7 @@
  * Guided workouts: a list of steps, such as "run 3 minutes, walk 90 seconds",
  * that the app follows during a recording and announces out loud. Pure data.
  */
-import type { Units } from './types';
+import type { Sport, Units } from './types';
 
 /** How hard a step is, in words anyone can judge without a watch. */
 export type Effort = 'walk' | 'easy' | 'steady' | 'hard';
@@ -22,6 +22,16 @@ export interface Workout {
   title: string;
   steps: Step[];
 }
+
+/** Every guided workout is a run: its steps are walks and runs at different efforts. */
+export const WORKOUT_SPORTS: readonly Sport[] = ['run', 'trail_run'];
+
+/**
+ * The sport to record a guided workout as. A run or trail run stays as it is;
+ * anything else, such as the walk or ride recorded last time, becomes a run, so
+ * the workout counts in running records and gets its target paces.
+ */
+export const sportForWorkout = (last: Sport): Sport => (WORKOUT_SPORTS.includes(last) ? last : 'run');
 
 export const EFFORT_INFO: Record<Effort, { label: string; hint: string }> = {
   walk: { label: 'Walk', hint: 'Brisk, but easy to keep up' },

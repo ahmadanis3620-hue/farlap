@@ -1,8 +1,6 @@
-import { Directory, File, Paths } from 'expo-file-system';
 import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
-import * as Sharing from 'expo-sharing';
 import { useMemo, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, Platform, View } from 'react-native';
 import { formatDistance, formatDuration, formatSpeed } from '../../core/format';
 import { boundsOf, decodePolyline } from '../../core/geo';
 import { SPORT_INFO, type LatLon, type Sport } from '../../core/types';
@@ -10,7 +8,8 @@ import { listActivities } from '../../db/activities';
 import { useQuery } from '../../db/changes';
 import { deleteRoute, getRoute, saveRoute, type SavedRoute } from '../../db/library';
 import { useSettings } from '../../db/settings';
-import { routeToGpx, usualSpeeds } from '../../features/routes';
+import { shareRouteGpx } from '../../features/exporting';
+import { usualSpeeds } from '../../features/routes';
 import { Button, Card, Choice, Empty, Field, IconButton, ListRow, Loading, Notice, Row, Screen, Stat, T } from '../../ui/kit';
 import { MapView } from '../../ui/MapView';
 import { radius, space, SPORT_ICON, useTheme } from '../../ui/theme';
@@ -50,7 +49,7 @@ function Detail({ route, points }: { route: SavedRoute; points: LatLon[] }) {
   });
   const share = async () => {
     setSharing(true);
-    await attempt('The route could not be shared. Try again.', () => shareGpx(route.name, points));
+    await attempt('The route could not be shared. Try again.', () => shareRouteGpx(route.name, points));
     setSharing(false);
   };
   const remove = () => Alert.alert('Delete this route?', `“${route.name}” will be deleted from this phone. Your activities stay.`, [
@@ -83,7 +82,7 @@ function Detail({ route, points }: { route: SavedRoute; points: LatLon[] }) {
       <Estimate distanceM={route.distanceM} />
       <Card>
         <ListRow icon="map-marker-plus-outline" title="Change the line" onPress={() => router.push(`/route/new?id=${route.id}` as Href)} />
-        <ListRow icon="share-variant-outline" title={sharing ? 'Getting the file ready' : 'Share as a GPX file'} detail="Works with most watches, bike computers and map apps"
+        <ListRow icon="share-variant-outline" title={sharing ? 'Getting the file ready' : Platform.OS === 'web' ? 'Download as a GPX file' : 'Share as a GPX file'} detail="Works with most watches, bike computers and map apps"
           onPress={sharing ? undefined : () => void share()} />
       </Card>
       <T v="small" tone="soft">Planned on {new Date(route.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.</T>
@@ -122,17 +121,4 @@ function Estimate({ distanceM }: { distanceM: number }) {
       )}
     </Card>
   );
-}
-
-async function shareGpx(name: string, points: readonly LatLon[]): Promise<void> {
-  if (!(await Sharing.isAvailableAsync())) throw new Error('This device has no way to share files');
-  // Letters from every language are fine in a file name. These characters are not.
-  const safe = name.replace(/[\\/:*?#%"<>|\u0000-\u001F]+/g, ' ').trim().slice(0, 60) || 'route';
-  const folder = new Directory(Paths.cache, 'export');
-  // Older files are removed, because they show where the person goes.
-  if (folder.exists) folder.delete();
-  folder.create({ intermediates: true });
-  const file = new File(folder, `${safe}.gpx`);
-  await file.write(routeToGpx(name, points));
-  await Sharing.shareAsync(file.uri, { mimeType: 'application/gpx+xml', UTI: 'com.topografix.gpx', dialogTitle: `Share ${name}` });
 }

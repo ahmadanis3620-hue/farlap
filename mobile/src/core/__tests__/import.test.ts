@@ -5,7 +5,7 @@ import { getTrack, insertActivity, listActivities } from '../../db/activities';
 import { getDb } from '../../db/database';
 import { addStretch, stretchEfforts } from '../../db/library';
 import { useSettings } from '../../db/settings';
-import { exportEverything, fileTitle, shareGpx } from '../../features/exporting';
+import { exportEverything, fileTitle, shareGpx, shareRouteGpx } from '../../features/exporting';
 import { importFromHealth, sendToHealth } from '../../features/health';
 import { importFiles } from '../../features/importing';
 import { matchActivity, matchStretch } from '../../features/stretches';
@@ -26,7 +26,8 @@ import { at, rng, steady, T0 } from './helpers';
 
 const phone = vi.hoisted(() => ({ files: new Map<string, Uint8Array>(), shared: [] as string[] }));
 
-vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
+const rn = vi.hoisted(() => ({ Platform: { OS: 'android' as string } }));
+vi.mock('react-native', () => rn);
 /** A pretend Apple Health. `asked` counts permission sheets. */
 const apple = vi.hoisted(() => ({
   workouts: [] as import('../health').HealthWorkout[], saved: [] as import('../health').HealthWorkoutForSaving[],
@@ -676,6 +677,41 @@ describe('importing and exporting on the phone', () => {
   });
   it('says so when there is nothing to export', async () => {
     await expect(exportEverything()).rejects.toThrow('no activities');
+  });
+  it('saves the same files as downloads in a browser, which has no share sheet', async () => {
+    const d = deriveActivity(run, { sport: 'run', source: 'recorded', now: T0, title: 'Park run' });
+    await insertActivity(d.activity, run, d.efforts);
+    const saved: { name: string; blob: Blob }[] = [];
+    const blobs = new Map<string, Blob>();
+    vi.stubGlobal('document', {
+      body: { appendChild: () => undefined },
+      createElement: () => ({
+        href: '', download: '', remove: () => undefined,
+        click(this: { href: string; download: string }) { saved.push({ name: this.download, blob: blobs.get(this.href)! }); },
+      }),
+    });
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => {
+      const url = `blob:test/${blobs.size}`;
+      blobs.set(url, b as Blob);
+      return url;
+    });
+    rn.Platform.OS = 'web';
+    try {
+      await shareGpx(d.activity.id);
+      expect(await exportEverything()).toBe(1);
+      await shareRouteGpx('Park: loop', run.slice(0, 50));
+    } finally {
+      rn.Platform.OS = 'android';
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+    expect(phone.shared).toEqual([]);
+    expect(saved.map((f) => f.name)).toEqual([`${fileTitle(d.activity)}.gpx`, expect.stringMatching(/ Farlap export\.zip$/), 'Park  loop.gpx']);
+    expect(saved.map((f) => f.blob.type)).toEqual(['application/gpx+xml', 'application/zip', 'application/gpx+xml']);
+    near(parseGpx(await saved[0]!.blob.text())[0]!.points, run, 0.2);
+    const inside = unzipSync(new Uint8Array(await saved[1]!.blob.arrayBuffer()));
+    expect(Object.keys(inside).sort()).toEqual(['activities.csv', `activities/${fileTitle(d.activity)}.gpx`]);
+    expect(await saved[2]!.blob.text()).toContain('<name>Park: loop</name>');
   });
 });
 

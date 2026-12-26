@@ -5,23 +5,12 @@ import { Alert, Platform, View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { useQuery } from '../../../db/changes';
 import { useSettings } from '../../../db/settings';
+import { downloadLink } from '../../../features/download';
 import { pictureOf } from '../../../features/picture';
 import { Button, Empty, Loading, Notice, Screen, T } from '../../../ui/kit';
 import { PICTURE, SharePicture, type PictureView } from '../../../ui/SharePicture';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** A browser cannot hand a picture to other apps, so it saves it instead. */
-function download(dataUri: string) {
-  const doc = (globalThis as { document?: Document }).document;
-  if (!doc) throw new Error('This browser cannot save files.');
-  const a = doc.createElement('a');
-  a.href = dataUri;
-  a.download = 'farlap.png';
-  doc.body.appendChild(a);
-  a.click();
-  a.remove();
-}
 
 export default function SharePictureScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -37,7 +26,8 @@ export default function SharePictureScreen() {
       const uri = await captureRef(picture, {
         format: 'png', width: PICTURE.savedWidth, height: PICTURE.savedHeight, result: web ? 'data-uri' : 'tmpfile', fileName: 'farlap',
       });
-      if (web) download(uri);
+      // A browser cannot hand a picture to other apps, so it saves it instead.
+      if (web) downloadLink(uri, 'farlap.png');
       else await Sharing.shareAsync(uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: 'Share picture' });
     } catch (e) {
       Alert.alert('The picture was not made', `Try again. (${message(e)})`);

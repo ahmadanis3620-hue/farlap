@@ -21,6 +21,13 @@
   padding: .3rem .95rem; border: 1px solid var(--line); border-radius: 12px; margin: 0; cursor: pointer; }
 .signup .choices label:has(input:checked) { border-color: var(--go); background: var(--sunken); }
 .signup .hint { color: var(--soft); font-size: .93rem; margin: .3rem 0 0; }
+.signup input[type=text] { font: inherit; width: 100%; padding: .7rem .85rem; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--bg); color: var(--ink); }
+.signup input[type=text]:focus-visible { outline: 3px solid var(--go); outline-offset: 1px; }
+.signup .tick { font-weight: 400; display: flex; align-items: center; gap: .6rem; min-height: 44px; margin: 0;
+  padding: .3rem .95rem; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.signup .tick:has(input:checked) { border-color: var(--go); background: var(--sunken); }
+.signup .tick input { width: 1.2rem; height: 1.2rem; accent-color: var(--go); flex: none; }
 .signup button { background: var(--go); color: var(--bg); justify-self: start; font-size: 1.05rem; padding-inline: 1.4rem; }
 .signup button[disabled] { opacity: .6; cursor: progress; }
 .trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
@@ -63,6 +70,14 @@
       <p class="hint">This decides which app comes first.</p>
     </fieldset>
     <div>
+      <label class="tick"><input type="checkbox" name="test" value="Yes"> I'd test an early version for 2 weeks</label>
+      <p class="hint">You'd get the test link by email before the app is in the stores.</p>
+    </div>
+    <div>
+      <label for="app">What app do you use now? <span style="font-weight:400;color:var(--soft)">(optional)</span></label>
+      <input id="app" name="app" type="text" maxlength="100" autocomplete="off" placeholder="For example: none, or the app on my watch">
+    </div>
+    <div>
       <label for="use">What would you use it for? <span style="font-weight:400;color:var(--soft)">(optional)</span></label>
       <textarea id="use" name="use" rows="2" maxlength="500" placeholder="For example: running three times a week, or rides to work"></textarea>
     </div>
@@ -76,7 +91,7 @@
     <input type="hidden" name="_next" value="https://ahmaddataguru.com/farlap/notify.html#thanks">
     <div>
       <button type="submit">Tell me when it is ready</button>
-      <p class="hint">I use your email only to tell you when Farlap is in the stores, and perhaps once to ask whether you would like to test it first. It reaches me through FormSubmit. More in the <a href="./privacy.html#signup">privacy page</a>.</p>
+      <p class="hint">I use your email only to tell you when Farlap is in the stores. If you ticked the box, I'll also send you the test link and a few emails while the test runs. It reaches me through FormSubmit. More in the <a href="./privacy.html#signup">privacy page</a>.</p>
     </div>
     <div class="said bad" role="alert" hidden>That did not go through. Please try again in a minute, or write to me through <a href="https://ahmaddataguru.com/#contact">ahmaddataguru.com</a>.</div>
   </form>
@@ -100,6 +115,8 @@
     if (form.elements._honey.value) return;
     var data = {};
     new FormData(form).forEach(function (v, k) { if (k !== '_next') data[k] = v; });
+    // An unticked box sends nothing, so say No outright: every sign-up then shows the answer.
+    data.test = form.elements.test.checked ? 'Yes' : 'No';
     button.disabled = true;
     bad.hidden = true;
     fetch('https://formsubmit.co/ajax/' + form.getAttribute('data-code'), {

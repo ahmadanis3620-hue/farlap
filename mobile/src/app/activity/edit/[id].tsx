@@ -12,7 +12,7 @@ import { listPhotos, type Photo } from '../../../db/library';
 import { useSettings } from '../../../db/settings';
 import { areNotesPrivate, isHeldBack, setNotesPrivate, shareAfterAll } from '../../../db/sync';
 import { legPieces, manualText, readManual, saveEdit, stepIndex, type ManualErrors } from '../../../features/editing';
-import { photoUri, pickPhotos, removePhoto } from '../../../features/photos';
+import { canAddPhotos, photoUri, pickPhotos, removePhoto } from '../../../features/photos';
 import { SPORT_OPTIONS } from '../../../ui/ActivityCard';
 import { Button, Card, Choice, Empty, Field, IconButton, Loading, Notice, Row, Screen, Section, T } from '../../../ui/kit';
 import { MapView } from '../../../ui/MapView';
@@ -191,8 +191,12 @@ function Photos({ activityId }: { activityId: string }) {
           ))}
         </Row>
       ) : null}
-      <Button title="Add photos" kind="quiet" icon="image-plus" busy={busy} onPress={() => void add()} />
-      <T v="small" tone="faint">Photos are saved right away. Farlap removes the location stored inside them.</T>
+      {canAddPhotos() ? (
+        <>
+          <Button title="Add photos" kind="quiet" icon="image-plus" busy={busy} onPress={() => void add()} />
+          <T v="small" tone="faint">Photos are saved right away. Farlap removes the location stored inside them.</T>
+        </>
+      ) : <T v="small" tone="faint">Photos can be added in the phone app.</T>}
     </Section>
   );
 }

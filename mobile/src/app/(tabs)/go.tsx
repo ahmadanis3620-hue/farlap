@@ -13,7 +13,7 @@ import { KM, MILE } from '../../core/stats';
 import { findWorkout } from '../../core/plans';
 import { SPORT_INFO, SPORTS, type LatLon, type Sport, type TrackPoint, type Units } from '../../core/types';
 import { predictRaces } from '../../core/predict';
-import { EFFORT_INFO, isDone, leftInStep, pacesFrom5k, sayDistance, stepText, workoutSummary, type Paces, type WorkoutState } from '../../core/workout';
+import { EFFORT_INFO, isDone, leftInStep, pacesFrom5k, sayDistance, sportForWorkout, stepText, WORKOUT_SPORTS, workoutSummary, type Paces, type WorkoutState } from '../../core/workout';
 import { recentBest } from '../../db/activities';
 import { isSocialAvailable } from '../../backend/client';
 import { useQuery } from '../../db/changes';
@@ -23,7 +23,7 @@ import { routeProgress } from '../../features/routes';
 import { askForNotifications } from '../../recording/permissions';
 import * as recorder from '../../recording/recorder';
 import { useRecorder } from '../../recording/recorder';
-import { activeSeconds, type Session } from '../../recording/session';
+import { activeSeconds, lapSeconds, type Session } from '../../recording/session';
 import { useShown } from '../../recording/shown';
 import { hasLocationPermission, type StartProblem } from '../../recording/source';
 import { Button, Card, Choice, Icon, ListRow, Notice, Row, Screen, Stat, T } from '../../ui/kit';
@@ -65,6 +65,8 @@ function explain(problem: StartProblem): void {
 function Ready({ routeId, workoutId }: { routeId?: string; workoutId?: string }) {
   const settings = useSettings();
   const workout = workoutId ? findWorkout(workoutId) : null;
+  // A guided workout is always recorded as a run, whatever was recorded last.
+  const sport = workout ? sportForWorkout(settings.lastSport) : settings.lastSport;
   const [asking, setAsking] = useState(false);
   const [counting, setCounting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -95,7 +97,7 @@ function Ready({ routeId, workoutId }: { routeId?: string; workoutId?: string })
     try {
       await saveSettings({ locationExplained: true });
       await askForNotifications();
-      explain(await recorder.start(settings.lastSport, workout, workout ? await pacesNow(settings.lastSport) : null));
+      explain(await recorder.start(sport, workout, workout ? await pacesNow(sport) : null));
       if (workout) router.setParams({ workout: undefined });
     } catch (e) {
       Alert.alert('Recording could not start', `Nothing was lost. Try again in a moment. (${e instanceof Error ? e.message : String(e)})`);
@@ -122,9 +124,9 @@ function Ready({ routeId, workoutId }: { routeId?: string; workoutId?: string })
           <ListRow icon="timer-outline" title="Guided workout" detail={settings.plan ? 'Your plan, intervals and more' : 'Run and walk, intervals, training plans'}
             onPress={() => router.push('/workouts' as Href)} />
         )}
-        <Choice<Sport> label="Sport" value={settings.lastSport} onChange={(v) => void saveSettings({ lastSport: v })}
-          options={SPORTS.map((s) => ({ value: s, label: SPORT_INFO[s].label, icon: SPORT_ICON[s] }))} />
-        <Button title={`Start ${SPORT_INFO[settings.lastSport].label.toLowerCase()}`} kind="go" icon="play" busy={busy}
+        <Choice<Sport> label="Sport" value={sport} onChange={(v) => void saveSettings({ lastSport: v })}
+          options={(workout ? WORKOUT_SPORTS : SPORTS).map((s) => ({ value: s, label: SPORT_INFO[s].label, icon: SPORT_ICON[s] }))} />
+        <Button title={`Start ${SPORT_INFO[sport].label.toLowerCase()}`} kind="go" icon="play" busy={busy}
           onPress={() => (settings.locationExplained ? go() : setAsking(true))} style={{ minHeight: 64 }} />
         {Platform.OS === 'web' ? <Notice kind="warn">In a browser, recording only works while this page is open and the screen is on. Browsers can also delete saved activities, so use this version to try Farlap, not to keep your history.</Notice> : null}
         <Card>
@@ -250,7 +252,7 @@ function Live({ routeId, session }: { routeId?: string; session: Session }) {
   const weak = !waiting && (lastFix?.acc ?? 0) > MAX_ACCURACY_M;
   const status = paused ? 'Paused' : session.phase === 'auto_paused' ? 'Auto-paused. Move to continue.'
     : waiting ? 'Looking for GPS. The timer is running.' : weak ? 'Weak GPS. Distance waits for a better signal.' : 'Recording';
-  const lapS = session.laps.length ? (now - session.laps[session.laps.length - 1]!) / 1000 : null;
+  const lapS = lapSeconds(session, now);
 
   const act = (work: () => Promise<unknown>) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);

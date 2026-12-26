@@ -3,8 +3,8 @@ import {
   daysUntil, findWorkout, LIBRARY, nextWorkout, PER_WEEK, PLAN_INFO, PLAN_KINDS, planWorkouts, schedule, type Plan,
 } from '../plans';
 import {
-  advance, byDistance, byTime, isDone, leftInStep, pacesFrom5k, plannedSeconds, repeat, sayDistance, sayPace, sayTime, spokenStep,
-  startWorkout, stepText, workoutSummary, type Workout,
+  advance, byDistance, byTime, isDone, leftInStep, pacesFrom5k, plannedSeconds, repeat, sayDistance, sayPace, sayTime, sportForWorkout, spokenStep,
+  startWorkout, stepText, WORKOUT_SPORTS, workoutSummary, type Workout,
 } from '../workout';
 
 const intervals: Workout = {
@@ -132,5 +132,18 @@ describe('training plans', () => {
     expect(findWorkout('lib-400s')).toBe(LIBRARY.find((w) => w.id === 'lib-400s'));
     expect(findWorkout('10k-3-2')).toMatchObject({ week: 3, n: 2, title: 'Steady run' });
     expect(findWorkout('nope')).toBeNull();
+  });
+});
+
+describe('the sport a guided workout is recorded as', () => {
+  it('is a run after a walk or a ride, so the workout counts as a run and gets target paces', () => {
+    expect(sportForWorkout('walk')).toBe('run');
+    expect(sportForWorkout('ride')).toBe('run');
+    expect(sportForWorkout('hike')).toBe('run');
+  });
+  it('keeps a run or a trail run as it is', () => {
+    expect(sportForWorkout('run')).toBe('run');
+    expect(sportForWorkout('trail_run')).toBe('trail_run');
+    for (const s of WORKOUT_SPORTS) expect(sportForWorkout(s)).toBe(s);
   });
 });

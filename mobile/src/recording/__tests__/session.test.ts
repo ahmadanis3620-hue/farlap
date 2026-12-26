@@ -87,6 +87,36 @@ describe('recording session', () => {
     s = m.lap(m.lap(s, T0 + 10_000), T0 + 10_200);
     expect(s.laps).toEqual([T0 + 10_000]);
   });
+  it('leaves pauses out of the live lap time, like the main timer', () => {
+    let s = m.startSession('x', 'run', T0, false);
+    expect(m.lapSeconds(s, T0 + 5_000)).toBeNull();
+    s = m.lap(s, T0 + 60_000);
+    expect(m.lapSeconds(s, T0 + 90_000)).toBe(30);
+    // Paused for two minutes: the lap time stands still, then goes on.
+    s = m.pause(s, T0 + 90_000);
+    expect(m.lapSeconds(s, T0 + 150_000)).toBe(30);
+    s = m.resume(s, T0 + 210_000);
+    expect(m.lapSeconds(s, T0 + 220_000)).toBe(40);
+    expect(m.lapSeconds(s, T0 + 220_000)).toBe(m.activeSeconds(s, T0 + 220_000) - 60);
+    // A second lap starts from zero.
+    s = m.lap(s, T0 + 230_000);
+    expect(m.lapSeconds(s, T0 + 235_000)).toBe(5);
+  });
+  it('leaves an auto-pause out of the live lap time', () => {
+    const r = rng(9);
+    const wobble = () => (r() - 0.5) * 3;
+    const a = play(m.startSession('x', 'run', T0, true), 60, (i) => at(i * 3), 0);
+    const lapped = m.lap(a.s, T0 + 59_000);
+    const b = play(lapped, 120, () => at(177 + wobble(), wobble()), 60);
+    expect(b.s.phase).toBe('auto_paused');
+    // Two minutes standing still add almost nothing to the lap.
+    expect(m.lapSeconds(b.s, T0 + 180_000)).toBeLessThan(30);
+    expect(m.lapSeconds(b.s, T0 + 180_000)).toBeCloseTo(m.activeSeconds(b.s, T0 + 180_000) - m.activeSeconds(lapped, T0 + 59_000), 6);
+  });
+  it('falls back to clock time for a lap pressed in an older version', () => {
+    const s = { ...m.startSession('x', 'run', T0, false), laps: [T0 + 60_000] };
+    expect(m.lapSeconds(s, T0 + 75_000)).toBe(15);
+  });
 });
 
 describe('reopening a saved session', () => {

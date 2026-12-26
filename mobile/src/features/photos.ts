@@ -1,11 +1,15 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
 import { newId } from '../core/id';
 import { deleteActivity } from '../db/activities';
 import { addPhoto, deletePhoto, listPhotos, type Photo } from '../db/library';
 
 const FOLDER = 'photos';
 const MAX_AT_ONCE = 6;
+
+/** The browser version has no folder of its own to keep photos in, so only the phone apps add them. */
+export const canAddPhotos = (): boolean => Platform.OS !== 'web';
 
 /**
  * Where a saved photo is now. The database keeps only the path inside the
@@ -31,6 +35,7 @@ const removeFile = (file: File): void => {
  * This only holds while `quality` is below 1.
  */
 export async function pickPhotos(activityId: string): Promise<number> {
+  if (!canAddPhotos()) throw new Error('Photos can be added in the phone app.');
   const picked = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: MAX_AT_ONCE,
     exif: false, base64: true, quality: 0.8,
