@@ -77,6 +77,15 @@
       <label for="app">What app do you use now? <span style="font-weight:400;color:var(--soft)">(optional)</span></label>
       <input id="app" name="app" type="text" maxlength="100" autocomplete="off" placeholder="For example: none, or the app on my watch">
     </div>
+    <fieldset>
+      <legend>Would you chip in a few dollars once to support it? <span style="font-weight:400;color:var(--soft)">(optional)</span></legend>
+      <div class="choices">
+        <label><input type="radio" name="support" value="Yes"> Yes</label>
+        <label><input type="radio" name="support" value="Maybe"> Maybe</label>
+        <label><input type="radio" name="support" value="No"> No</label>
+      </div>
+      <p class="hint">Farlap stays free with nothing locked either way. This only helps me plan.</p>
+    </fieldset>
     <div>
       <label for="use">What would you use it for? <span style="font-weight:400;color:var(--soft)">(optional)</span></label>
       <textarea id="use" name="use" rows="2" maxlength="500" placeholder="For example: running three times a week, or rides to work"></textarea>
@@ -117,6 +126,7 @@
     new FormData(form).forEach(function (v, k) { if (k !== '_next') data[k] = v; });
     // An unticked box sends nothing, so say No outright: every sign-up then shows the answer.
     data.test = form.elements.test.checked ? 'Yes' : 'No';
+    if (!data.support) data.support = 'Not answered';
     button.disabled = true;
     bad.hidden = true;
     fetch('https://formsubmit.co/ajax/' + form.getAttribute('data-code'), {
