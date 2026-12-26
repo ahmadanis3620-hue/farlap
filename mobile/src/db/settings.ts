@@ -37,6 +37,11 @@ export interface Settings {
   healthReadAt: number | null;
   /** Set once Farlap has asked for a rating in the store. It never asks again. */
   reviewAsked: boolean;
+  /** When the last backup file was made, and how many activities there were then. */
+  backupAt: number | null;
+  backupCount: number;
+  /** How many activities there were when the person last said "Not now" to a backup reminder. */
+  backupLaterCount: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -44,6 +49,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultPrivacy: 'private', trimM: 200, maxHr: null, restHr: null, weekStartsMonday: true,
   welcomed: false, locationExplained: false, secret: '', healthSave: false, healthReadAt: null,
   stepVoice: true, plan: null, voiceEvery: 'split', countdown: false, appearance: 'system', reviewAsked: false,
+  backupAt: null, backupCount: 0, backupLaterCount: 0,
 };
 
 export type VoiceEvery = 'split' | 'half' | 'min5' | 'min10';

@@ -19,6 +19,7 @@ Farlap does about it. Everything is free.
 | Add an activity by hand | Manual entry | v1 |
 | Bring in old activities | GPX, TCX, and FIT files, including `.gz` and `.zip` | v1 |
 | Take activities out | One GPX, or everything as a zip with a spreadsheet | v1 |
+| Keep your history when you change phones | **Back up everything** makes one file with activities, photos, gear, goals, routes, stretches, private places, the plan and settings. Save it anywhere. **Restore** brings it back on iPhone, Android or a browser, skips what is already there and deletes nothing. A browser backup has no photos. Today reminds you after every 10 activities | v1 |
 | Heart-rate straps | Bluetooth | Later |
 | Apple Health | Save recordings with their route. Bring in workouts with route and heart rate | v1, iPhone |
 | Health Connect | Save recordings with their route and distance. Bring in workouts with distance and heart rate. Routes from other apps need a yes for each one, so they stay out for now | v1, Android |

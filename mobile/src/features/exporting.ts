@@ -23,7 +23,7 @@ export function fileTitle(a: Pick<Activity, 'startedAt' | 'title'>): string {
 }
 
 /** An empty file to write to. Older exports are removed, because they show where the person has been. */
-async function freshFile(name: string): Promise<File> {
+export async function freshFile(name: string): Promise<File> {
   if (!(await Sharing.isAvailableAsync())) throw new Error('This device cannot share files.');
   const folder = new Directory(Paths.cache, 'export');
   if (folder.exists) folder.delete();
@@ -35,7 +35,7 @@ async function freshFile(name: string): Promise<File> {
  * A compressed file for the zip. The library's own class for this holds on to a
  * few hundred kilobytes of buffers per file until the zip is complete.
  */
-class ZipText extends ZipPassThrough {
+export class ZipText extends ZipPassThrough {
   constructor(name: string) {
     super(name);
     this.compression = 8;

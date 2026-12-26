@@ -43,7 +43,8 @@ function nameOf(f: PickedFile): string {
   try { return decodeURIComponent(last); } catch { return last; }
 }
 
-async function openSource(uri: string): Promise<ByteSource & { close(): void }> {
+/** Reads a picked file a piece at a time, so a large one never has to fit in memory. */
+export async function openSource(uri: string): Promise<ByteSource & { close(): void }> {
   if (Platform.OS === 'web') {
     const blob = await (await fetch(uri)).blob();
     return {

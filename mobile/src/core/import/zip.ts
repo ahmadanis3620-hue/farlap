@@ -37,7 +37,11 @@ const isActivityFile = (path: string): boolean => {
   return /\.(gpx|tcx|fit)(\.gz)?$/i.test(name) && !name.startsWith('._');
 };
 
-export const listZip = (src: ByteSource): Promise<ZipEntry[]> => guarded(async () => {
+/**
+ * The files in a zip. By default only activity files; `keep` picks others, such as
+ * everything in a Farlap backup, and `most` is how many may be kept.
+ */
+export const listZip = (src: ByteSource, keep: (path: string) => boolean = isActivityFile, most = MAX_ZIP_ENTRIES): Promise<ZipEntry[]> => guarded(async () => {
   // The list of files is at the end, after which only a comment may follow.
   const tailAt = Math.max(0, src.size - END_SIZE - 0xffff);
   const tail = viewOf(await src.read(tailAt, src.size - tailAt));
@@ -58,8 +62,8 @@ export const listZip = (src: ByteSource): Promise<ZipEntry[]> => guarded(async (
     const flags = list.getUint16(at + 8, true);
     const nameEnd = at + 46 + list.getUint16(at + 28, true);
     const name = strFromU8(bytes.subarray(at + 46, nameEnd), !(flags & 0x800));
-    if (isActivityFile(name)) {
-      if (found.length === MAX_ZIP_ENTRIES) throw new ImportError(TOO_BIG);
+    if (keep(name)) {
+      if (found.length === most) throw new ImportError(TOO_BIG);
       found.push({
         name, at: list.getUint32(at + 42, true), packed: list.getUint32(at + 20, true),
         method: list.getUint16(at + 10, true), locked: (flags & 1) !== 0,

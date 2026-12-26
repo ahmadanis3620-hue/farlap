@@ -14,6 +14,7 @@ import { SIZES_M } from '../db/spots';
 import { countEverything, LinkStillVisible, wipeEverything } from '../features/wipe';
 import { useRecorder } from '../recording/recorder';
 import { Button, Card, Choice, Field, ListRow, Notice, Row, Screen, Section, SwitchRow, T } from '../ui/kit';
+import { BackupRows } from '../ui/backup';
 import { askToShowMore } from '../ui/share';
 import { linkLeftOn } from '../ui/social';
 
@@ -183,7 +184,8 @@ function YourData() {
         {healthAvailable() ? (
           <ListRow icon="heart-pulse" title={healthWords.name} detail={healthSave ? 'Saving your recordings' : 'Save recordings, and bring in workouts'} onPress={() => router.push('/apple-health' as Href)} />
         ) : null}
-        <ListRow icon="export-variant" title={busy ? 'Getting your files ready' : 'Export everything'} detail={progress || 'A copy of all your activities that other apps can read'}
+        <BackupRows />
+        <ListRow icon="export-variant" title={busy ? 'Getting your files ready' : 'Export everything'} detail={progress || 'GPX files and a spreadsheet of all your activities, for other apps'}
           onPress={busy ? undefined : () => void exportAll()} />
         {problem ? <Notice kind="bad">{problem}</Notice> : null}
       </Card>
@@ -242,7 +244,7 @@ function ConfirmDelete({ onCancel }: { onCancel: () => void }) {
       <Notice kind="bad">
         {list ? `This deletes ${list}, and also your goals, gear, private places and settings.` : 'This deletes all activities, routes, goals, gear, private places and settings.'} You cannot get them back.
       </Notice>
-      <T v="small" tone="soft">Export everything first if you want a copy. Activities you shared stay online until you delete them or your account.</T>
+      <T v="small" tone="soft">Back up everything first if you want a copy. Activities you shared stay online until you delete them or your account.</T>
       <Field label={`Type ${WORD} to confirm`} value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false} autoComplete="off" />
       {problem ? <Notice kind="bad">{problem}</Notice> : null}
       {left ? (

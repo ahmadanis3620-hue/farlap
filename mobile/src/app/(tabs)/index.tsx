@@ -14,6 +14,7 @@ import { useSettings } from '../../db/settings';
 import { useRecorder } from '../../recording/recorder';
 import { activitySummaries, goalProgressText, goalTitle, type Summary } from '../../features/editing';
 import { ActivityCard } from '../../ui/ActivityCard';
+import { BackupReminder } from '../../ui/backup';
 import { BarStrip, Meter } from '../../ui/charts';
 import { Button, Card, Empty, Icon, IconButton, ListRow, Loading, Notice, Row, Screen, Section, Stat, T } from '../../ui/kit';
 import { describeForm, SETTLE_DAYS } from '../form';
@@ -72,6 +73,7 @@ export default function Today() {
                 <Week all={data.all} now={now} />
                 {data.goals.length ? <Goals goals={data.goals} all={data.all} now={now} /> : null}
                 <FormCard all={data.all} now={now} />
+                <BackupReminder count={data.all.length} />
                 {data.gear.filter(isDue).map((g) => (
                   <Card key={g.id} onPress={() => router.push('/gear')} label={`${g.name}, ${wearText(g, units)}`}>
                     <Row>
